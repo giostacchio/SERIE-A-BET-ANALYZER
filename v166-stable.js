@@ -38,10 +38,6 @@
     if (special) return;
     const code = localStorage.getItem(COMP_KEY) || 'SA';
     document.querySelectorAll('#leagueNav button').forEach((button) => button.classList.remove('special-active'));
-    const mode = document.getElementById('dataMode');
-    if (mode && LABELS[code] && !/DATI DIMOSTRATIVI/.test(mode.textContent || '')) {
-      mode.textContent = LABELS[code].toUpperCase() + ' · AGGIORNATO';
-    }
   }
 
   function patchUefaNoOddsOnce() {
