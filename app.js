@@ -17,6 +17,19 @@
     PD: { name: "LaLiga" }, FL1: { name: "Ligue 1" }
   };
   const LEAGUE_CODES = ["SA", "PL", "PD", "FL1"];
+  const dayKey = value => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
+  const dayPlus = (day,n) => new Date(Date.parse(day+"T12:00:00Z")+n*86400000).toISOString().slice(0,10);
+  function futureFixtures(rows,days=14,now=Date.now()){
+    const end=dayPlus(dayKey(now),days-1);
+    return rows.filter(m=>["SCHEDULED","TIMED"].includes(m.status)&&Number.isFinite(Date.parse(m.utcDate))&&Date.parse(m.utcDate)>now&&dayKey(m.utcDate)<=end).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate));
+  }
+  let dateFilter="7";
+  function visibleFixtures(rows){
+    const today=dayKey(Date.now());
+    if(dateFilter==="all")return futureFixtures(rows,14);
+    if(dateFilter==="tomorrow")return futureFixtures(rows,14).filter(m=>dayKey(m.utcDate)===dayPlus(today,1));
+    return futureFixtures(rows,dateFilter==="today"?1:Number(dateFilter)||7);
+  }
   const RUNDOWN_SPORTS = { SA: 15, PL: 11, PD: 14, FL1: 12 };
   const MAX_STAKE = 2;
   const MIN_BACKTEST_SAMPLES = 40;
@@ -31,7 +44,7 @@
   const pct = (value) => Math.round(Number(value || 0) * 100) + "%";
   const dateLabel = (value) => {
     try {
-      return new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+      return new Intl.DateTimeFormat("it-IT", { timeZone:"Europe/Rome", weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
     } catch { return value; }
   };
   const readJson = (key, fallback) => {
@@ -120,7 +133,7 @@
     if(snapshot&&snapshot.isDemo===false&&LEAGUES[snapshot.loadedCompetition]&&Array.isArray(snapshot.upcoming)&&Array.isArray(snapshot.history)&&snapshot.upcoming.concat(snapshot.history).every(m=>snapshot.loadedCompetition==="ALL"?LEAGUE_CODES.includes(m.competitionCode):m.competitionCode===snapshot.loadedCompetition)){cache[snapshot.loadedCompetition]=snapshot;writeJson(STORAGE.leagueCache,cache);}
     const domestic=(r)=>r&&r.isDemo===false&&Array.isArray(r.upcoming)&&Array.isArray(r.history)&&r.loadedCompetition===code&&r.upcoming.concat(r.history).every(m=>code==="ALL"?LEAGUE_CODES.includes(m.competitionCode):m.competitionCode===code);
     const row=domestic(cache[code])?cache[code]:domestic(snapshot)?snapshot:null;
-    state.loadedCompetition=code;state.upcoming=row?row.upcoming.filter(m=>Date.parse(m.utcDate)>Date.now()):[];state.history=row?row.history:[];
+    state.loadedCompetition=code;state.upcoming=row?futureFixtures(row.upcoming,14):[];state.history=row?row.history:[];
     state.updatedAt=row?row.updatedAt:"";state.isDemo=false;state.selected=null;renderAll(true);
   }
   function savedToken(){return (localStorage.getItem(STORAGE.token)||readJson("seriea_bet_v1",{}).token||"").trim();}
@@ -246,8 +259,8 @@
     return {hasRealOdd,tested,conservativeProbability,value,score,dataQualified,prudent,estimate,watch};
   }
   function refreshDerived(rebuild){
-    const codes=Array.from(new Set(state.upcoming.map((m)=>m.competitionCode||state.loadedCompetition)));analyses=[];
-    codes.forEach((code)=>{analyses=analyses.concat(analyseMatches(state.upcoming.filter((m)=>(m.competitionCode||state.loadedCompetition)===code),state.history.filter((m)=>(m.competitionCode||state.loadedCompetition)===code)));});
+    const fixtures=visibleFixtures(state.upcoming);const codes=Array.from(new Set(fixtures.map((m)=>m.competitionCode||state.loadedCompetition)));analyses=[];
+    codes.forEach((code)=>{analyses=analyses.concat(analyseMatches(fixtures.filter((m)=>(m.competitionCode||state.loadedCompetition)===code),state.history.filter((m)=>(m.competitionCode||state.loadedCompetition)===code)));});
     analyses.sort((a,b)=>Date.parse(a.match.utcDate)-Date.parse(b.match.utcDate));
     if(rebuild||!Object.keys(backtests).length)backtests=aggregateBacktests();
     recommendations=analyses.map((analysis)=>analysis.markets.map((market)=>{const odd=Number(state.odds[quoteKey(analysis.match.id,market.key)]||0);return{analysis,market,odd,evaluation:evaluateMarket(analysis,market,odd,backtests[market.key])};})
@@ -268,8 +281,8 @@
     const sample=state.history.filter((m)=>m.status==="FINISHED").length;
     const summary=[["Partite",analyses.length,""],["Risultati studiati",sample,""],["Con quota reale",withOdds,withOdds?"amber":""],["Singole idonee",prudent,prudent?"green":"red"]];
     $("summaryCards").innerHTML=summary.map((item)=>'<div class="summary-card"><span>'+item[0]+'</span><strong class="'+item[2]+'">'+item[1]+'</strong></div>').join("");
-    $("matchCount").textContent=String(analyses.length);
-    if(!analyses.length){$("matchGrid").innerHTML='<div class="empty-state">Nessuna prossima partita disponibile.</div>';return;}
+    $("matchCount").textContent=String(analyses.length);const todayCount=$("todayCount");if(todayCount)todayCount.textContent=futureFixtures(state.upcoming,1).length+" gare di oggi ancora da iniziare · ora italiana";
+    if(!analyses.length){$("matchGrid").innerHTML='<div class="empty-state">Nessuna gara nel periodo selezionato. Cambia periodo o aggiorna i dati.</div>';return;}
     $("matchGrid").innerHTML=analyses.map((analysis)=>{
       const item=recommendations.find((row)=>row.analysis.match.id===analysis.match.id),ev=item&&item.evaluation;
       const accepted=Boolean(!state.isDemo&&ev&&ev.prudent),estimated=Boolean(ev&&ev.estimate),watch=Boolean(ev&&ev.watch);
@@ -396,9 +409,9 @@
     try{previous=await fetchJson(endpoint+(season-1),headers);}catch{previous={matches:[]};}
     const byId=new Map();
     [].concat(previous.matches||[],current.matches||[]).forEach((raw)=>{const match=normaliseApiMatch(raw,code);byId.set(match.id,match);});
-    const all=Array.from(byId.values()),cutoff=Date.now()+5*60*1000;
+    const all=Array.from(byId.values());
     return {
-      upcoming:all.filter((m)=>["SCHEDULED","TIMED","POSTPONED"].includes(m.status)&&Date.parse(m.utcDate)>cutoff).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate)).slice(0,state.competition==="ALL"?5:12),
+      upcoming:futureFixtures(all,14),
       history:all.filter((m)=>m.status==="FINISHED"&&m.homeScore!=null&&m.awayScore!=null).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate)).slice(-260)
     };
   }
@@ -407,20 +420,26 @@
     if(!refreshToken()){showView("settings");setMessage("Chiave non salvata in questo browser. Inseriscila una sola volta per tutti i campionati.","error");return;}
     state.syncing=true;renderSettings();document.querySelectorAll("#leagueNav button").forEach(b=>b.disabled=true);
     const target=state.competition,codes=target==="ALL"?LEAGUE_CODES:[target];
-    const season=new Date().getMonth()>=6?new Date().getFullYear():new Date().getFullYear()-1,loaded=[];
+    const season=new Date().getMonth()>=6?new Date().getFullYear():new Date().getFullYear()-1,loaded=[],failures=[];
     try{
       for(let i=0;i<codes.length;i++){
         setMessage("Aggiorno "+leagueName(codes[i])+" ("+(i+1)+"/"+codes.length+")…");
-        loaded.push(Object.assign({code:codes[i]},await fetchLeague(codes[i],season)));
+        try{
+          const row=Object.assign({code:codes[i]},await fetchLeague(codes[i],season));
+          loaded.push(row);
+          const cache=readJson(STORAGE.leagueCache,{});
+          cache[row.code]={upcoming:row.upcoming,history:row.history,loadedCompetition:row.code,updatedAt:new Date().toISOString(),isDemo:false};
+          writeJson(STORAGE.leagueCache,cache);
+        }catch(error){failures.push(leagueName(codes[i])+": "+(error.message||"errore"));}
         if(i<codes.length-1)await wait(900);
       }
       const upcoming=loaded.flatMap((row)=>row.upcoming).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate));
       const history=loaded.flatMap((row)=>row.history).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate));
-      if(!upcoming.length)throw new Error("nessuna prossima partita disponibile in questo momento");
-      state.upcoming=upcoming;state.history=history;state.loadedCompetition=target;state.updatedAt=new Date().toISOString();state.isDemo=false;state.selected=upcoming[0].id;
+      if(!loaded.length)throw new Error(failures.join(" · ")||"nessun campionato disponibile");
+      state.upcoming=upcoming;state.history=history;state.loadedCompetition=target;state.updatedAt=new Date().toISOString();state.isDemo=false;state.selected=upcoming[0]?.id||null;
       state.slip=state.slip.filter((pick)=>upcoming.some((match)=>match.id===pick.matchId));
-      const settled=settleFromResults(history);persistSnapshot();renderAll(true);showView("analysis");
-      setMessage(leagueName(state.loadedCompetition)+": "+upcoming.length+" prossime partite e "+history.length+" risultati analizzati."+(settled?" "+settled+" giocate chiuse automaticamente.":""));
+      const settled=settleFromResults(history);if(!failures.length)persistSnapshot();renderAll(true);showView("analysis");
+      setMessage(leagueName(state.loadedCompetition)+": "+upcoming.length+" gare nei prossimi 14 giorni e "+history.length+" risultati."+(failures.length?" Dati parziali · non caricati: "+failures.join(" · "):"")+(settled?" "+settled+" giocate chiuse automaticamente.":""),failures.length?"error":undefined);
       if(state.oddsToken&&state.competition!=="ALL")await syncOdds(true);
     }catch(error){setMessage("Aggiornamento non riuscito: "+(error&&error.message||"errore sconosciuto")+".","error");}
     finally{state.syncing=false;renderSettings();document.querySelectorAll("#leagueNav button").forEach(b=>b.disabled=false);}
@@ -536,6 +555,7 @@
   }
 
   function bindEvents(){
+    const dateSelect=$("dateFilter");if(dateSelect)dateSelect.addEventListener("change",()=>{dateFilter=dateSelect.value;renderAll(false);});
     document.querySelector(".bottom-nav").addEventListener("click",(event)=>{const button=event.target.closest("button[data-view]");if(button)showView(button.dataset.view);});
     $("leagueNav").addEventListener("click",(event)=>{
       const button=event.target.closest("button[data-league]");if(!button)return;
@@ -588,4 +608,5 @@
   bindEvents();const special=localStorage.getItem("football-v16-special-competition");if(!special)selectDomesticData(state.competition);else renderAll(true);
   if(!state.isDemo&&state.updatedAt)setMessage("Ultimo aggiornamento: "+dateLabel(state.updatedAt)+". Scegli il campionato per scaricare dati nuovi.");else if(!special)setMessage(state.token?"Chiave presente. Scegli un campionato per caricare i dati reali.":"Chiave non salvata in questo browser. Inseriscila una sola volta nelle Impostazioni.");
   registerServiceWorker();
+  if(!special&&state.token)void syncData();
 })();
