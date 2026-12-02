@@ -177,15 +177,10 @@
   }
 
   function selectCurrent(fixtures) {
-    const rows = fixtures.slice().sort((a,b) => Date.parse(a.utcDate) - Date.parse(b.utcDate));
-    if (!rows.length) return [];
-    const threshold = Date.now() - 6*3600000;
-    const viable = rows.filter((m) => Date.parse(m.utcDate) >= threshold);
-    if (!viable.length) return [];
-    const first = viable[0];
-    let selected = viable.filter((m) => m.matchday === first.matchday && Date.parse(m.utcDate) >= threshold);
-    if (!selected.length) selected = viable.filter((m) => Date.parse(m.utcDate) <= Date.parse(first.utcDate) + 48*3600000);
-    return selected;
+    const now=Date.now();
+    const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit",day:"2-digit"});
+    const today=fmt.format(new Date(now)),end=new Date(Date.parse(today+"T12:00:00Z")+13*86400000).toISOString().slice(0,10);
+    return fixtures.filter(m=>["SCHEDULED","TIMED"].includes(m.status)&&Number.isFinite(Date.parse(m.utcDate))&&Date.parse(m.utcDate)>now&&fmt.format(new Date(m.utcDate))<=end).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate));
   }
 
   async function fetchText(url) {
@@ -241,10 +236,6 @@
 
   function saveSnapshot(target, loaded, failures) {
     let upcoming = loaded.flatMap((r) => r.upcoming).sort((a,b) => Date.parse(a.utcDate)-Date.parse(b.utcDate));
-    if (target === 'UEFA' && upcoming.length) {
-      const start = Date.parse(upcoming[0].utcDate);
-      upcoming = upcoming.filter((m) => Date.parse(m.utcDate) <= start + 4*86400000);
-    }
     if (!upcoming.length) throw new Error('nessuna partita disponibile');
 
     const old = readJson(SNAPSHOT_KEY, null);
