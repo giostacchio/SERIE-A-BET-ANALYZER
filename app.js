@@ -10,7 +10,7 @@
     bankroll: "seriea-analyzer-bankroll-v1",
     competition: "football-analyzer-competition-v1",
     strict: "football-analyzer-strict-v1",
-    snapshot: "football-analyzer-snapshot-v14"
+    snapshot: "football-analyzer-snapshot-v14", leagueCache: "football-analyzer-league-cache-v1"
   };
   const LEAGUES = {
     ALL: { name: "Europa 4" }, SA: { name: "Serie A" }, PL: { name: "Premier League" },
@@ -80,8 +80,8 @@
       oddsToken: localStorage.getItem(STORAGE.oddsToken) || "",
       competition: LEAGUES[competition] ? competition : "SA",
       loadedCompetition: snapshot && LEAGUES[snapshot.loadedCompetition] ? snapshot.loadedCompetition : "SA",
-      upcoming: snapshot && Array.isArray(snapshot.upcoming) && snapshot.upcoming.length ? snapshot.upcoming : demo.upcoming,
-      history: snapshot && Array.isArray(snapshot.history) && snapshot.history.length ? snapshot.history : demo.history,
+      upcoming: snapshot && snapshot.isDemo === false ? (Array.isArray(snapshot.upcoming) ? snapshot.upcoming : []) : demo.upcoming,
+      history: snapshot && snapshot.isDemo === false ? (Array.isArray(snapshot.history) ? snapshot.history : []) : demo.history,
       updatedAt: snapshot && snapshot.updatedAt || "",
       isDemo: !(snapshot && snapshot.isDemo === false),
       odds: savedOdds && typeof savedOdds === "object" && !Array.isArray(savedOdds) ? savedOdds : {},
@@ -109,8 +109,22 @@
   }
   function leagueName(code) { return LEAGUES[code] ? LEAGUES[code].name : (code || "Campionato"); }
   function persistSnapshot() {
-    writeJson(STORAGE.snapshot, { upcoming:state.upcoming, history:state.history, loadedCompetition:state.loadedCompetition, updatedAt:state.updatedAt, isDemo:state.isDemo });
+    const row={upcoming:state.upcoming,history:state.history,loadedCompetition:state.loadedCompetition,updatedAt:state.updatedAt,isDemo:state.isDemo};
+    writeJson(STORAGE.snapshot,row);
+    const cache=readJson(STORAGE.leagueCache,{});
+    cache[state.loadedCompetition]=row;writeJson(STORAGE.leagueCache,cache);
   }
+  function selectDomesticData(code){
+    const snapshot=readJson(STORAGE.snapshot,null);
+    const cache=readJson(STORAGE.leagueCache,{});
+    const domestic=(r)=>r&&r.isDemo===false&&Array.isArray(r.upcoming)&&Array.isArray(r.history)&&r.loadedCompetition===code&&r.upcoming.concat(r.history).every(m=>code==="ALL"?LEAGUE_CODES.includes(m.competitionCode):m.competitionCode===code);
+    const row=domestic(cache[code])?cache[code]:domestic(snapshot)?snapshot:null;
+    state.loadedCompetition=code;state.upcoming=row?row.upcoming.filter(m=>Date.parse(m.utcDate)>Date.now()):[];state.history=row?row.history:[];
+    state.updatedAt=row?row.updatedAt:"";state.isDemo=false;state.selected=null;renderAll(true);
+  }
+  function savedToken(){return (localStorage.getItem(STORAGE.token)||readJson("seriea_bet_v1",{}).token||"").trim();}
+  function refreshToken(){const draft=$("footballToken").value.trim();state.token=draft||savedToken();if(state.token)localStorage.setItem(STORAGE.token,state.token);return state.token;}
+
 
   function poisson(lambda, goals) {
     let factorial = 1;
@@ -244,7 +258,7 @@
     document.querySelectorAll("#leagueNav button").forEach((button)=>button.classList.toggle("active",button.dataset.league===state.competition));
   }
   function renderStatus(){
-    $("dataMode").textContent=state.isDemo?"DATI DIMOSTRATIVI":leagueName(state.loadedCompetition).toUpperCase()+" · AGGIORNATO";
+    $("dataMode").textContent=state.isDemo?"DATI DIMOSTRATIVI":leagueName(state.loadedCompetition).toUpperCase()+(state.updatedAt?" · DATI DEL "+dateLabel(state.updatedAt):" · DATI NON CARICATI");
     $("dataDot").className="data-dot"+(state.isDemo?" demo":"");
   }
   function renderSummary(){
@@ -257,7 +271,7 @@
     if(!analyses.length){$("matchGrid").innerHTML='<div class="empty-state">Nessuna prossima partita disponibile.</div>';return;}
     $("matchGrid").innerHTML=analyses.map((analysis)=>{
       const item=recommendations.find((row)=>row.analysis.match.id===analysis.match.id),ev=item&&item.evaluation;
-      const accepted=Boolean(ev&&ev.prudent),estimated=Boolean(ev&&ev.estimate),watch=Boolean(ev&&ev.watch);
+      const accepted=Boolean(!state.isDemo&&ev&&ev.prudent),estimated=Boolean(ev&&ev.estimate),watch=Boolean(ev&&ev.watch);
       const tone=accepted?"green":estimated||watch?"amber":"red";
       const decision=accepted||estimated||watch?item.market.label:"PASSA";
       const badge=accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"SCARTATA";
@@ -293,15 +307,15 @@
     const total=state.slip.reduce((value,pick)=>value*Number(pick.odds||1),1),cap=stakeCap(),input=$("stakeInput");
     input.max=String(cap);if(Number(input.value)>cap||Number(input.value)<.5)input.value=String(cap);
     const stake=Number(input.value||cap);
-    $("slipOdds").textContent=count?dec(total):"–";$("potentialReturn").textContent=count?"€ "+dec(stake*total):"–";
+    $("slipOdds").textContent=count?dec(total):"–";$("potentialReturn").textContent=count?"€ "+dec(stake*total):"–";const risk=$("slipRisk");if(risk)risk.textContent=count?"Probabilità minima per pareggiare nel lungo periodo (quota): "+(100/total).toLocaleString("it-IT",{maximumFractionDigits:2})+"%. Non è la probabilità reale di vincita. Se perdi, perdi € "+dec(stake)+".":"Il ritorno include la puntata. Una quota elevata non indica un guadagno probabile.";
     const used=monthlyStaked(),remaining=Math.max(0,state.bankroll-used);
     $("monthlyBudgetLabel").textContent="€ "+dec(used)+" / € "+dec(state.bankroll);
     $("budgetBar").style.width=Math.min(100,state.bankroll?used/state.bankroll*100:0)+"%";
     $("budgetHelp").textContent="Disponibile € "+dec(remaining)+" · massimo per giocata € "+dec(cap);
   }
   function renderGenerated(){
-    const prudent=recommendations.filter((item)=>item.evaluation.prudent).sort((a,b)=>b.evaluation.score-a.evaluation.score);
-    const estimates=recommendations.filter((item)=>item.evaluation.estimate).sort((a,b)=>b.evaluation.score-a.evaluation.score);
+    const prudent=(state.isDemo?[]:recommendations.filter((item)=>item.evaluation.prudent)).sort((a,b)=>b.evaluation.score-a.evaluation.score);
+    const estimates=(state.isDemo?[]:recommendations.filter((item)=>item.evaluation.estimate)).sort((a,b)=>b.evaluation.score-a.evaluation.score);
     if(prudent.length){
       const item=prudent[0],samples=backtests[item.market.key]?backtests[item.market.key].samples:0;
       $("generatedBox").innerHTML='<div class="generated-card"><strong class="green">Singola qualificata</strong><p>'+esc(item.analysis.match.homeTeam.shortName||item.analysis.match.homeTeam.name)+' – '+esc(item.analysis.match.awayTeam.shortName||item.analysis.match.awayTeam.name)+': <b>'+esc(item.market.label)+'</b> @'+dec(item.odd)+'</p><p>Probabilità prudente '+pct(item.evaluation.conservativeProbability)+' · margine '+(item.evaluation.value>=0?"+":"")+Math.round(item.evaluation.value*100)+'% · '+samples+' test</p><button class="secondary" data-use-generated="'+esc(item.analysis.match.id+"|"+item.market.key)+'">Usa questa singola</button></div>';return;
@@ -388,12 +402,10 @@
     };
   }
   async function syncData(){
-    const draft=$("footballToken").value.trim();
-    if(draft){state.token=draft;localStorage.setItem(STORAGE.token,draft);}
-    if(!state.token){showView("settings");setMessage("Inserisci prima la chiave gratuita football-data.org.","error");return;}
     if(state.syncing)return;
-    state.syncing=true;renderSettings();
-    const codes=state.competition==="ALL"?LEAGUE_CODES:[state.competition];
+    if(!refreshToken()){showView("settings");setMessage("Chiave non salvata in questo browser. Inseriscila una sola volta per tutti i campionati.","error");return;}
+    state.syncing=true;renderSettings();document.querySelectorAll("#leagueNav button").forEach(b=>b.disabled=true);
+    const target=state.competition,codes=target==="ALL"?LEAGUE_CODES:[target];
     const season=new Date().getMonth()>=6?new Date().getFullYear():new Date().getFullYear()-1,loaded=[];
     try{
       for(let i=0;i<codes.length;i++){
@@ -404,13 +416,13 @@
       const upcoming=loaded.flatMap((row)=>row.upcoming).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate));
       const history=loaded.flatMap((row)=>row.history).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate));
       if(!upcoming.length)throw new Error("nessuna prossima partita disponibile in questo momento");
-      state.upcoming=upcoming;state.history=history;state.loadedCompetition=state.competition;state.updatedAt=new Date().toISOString();state.isDemo=false;state.selected=upcoming[0].id;
+      state.upcoming=upcoming;state.history=history;state.loadedCompetition=target;state.updatedAt=new Date().toISOString();state.isDemo=false;state.selected=upcoming[0].id;
       state.slip=state.slip.filter((pick)=>upcoming.some((match)=>match.id===pick.matchId));
       const settled=settleFromResults(history);persistSnapshot();renderAll(true);showView("analysis");
       setMessage(leagueName(state.loadedCompetition)+": "+upcoming.length+" prossime partite e "+history.length+" risultati analizzati."+(settled?" "+settled+" giocate chiuse automaticamente.":""));
       if(state.oddsToken&&state.competition!=="ALL")await syncOdds(true);
     }catch(error){setMessage("Aggiornamento non riuscito: "+(error&&error.message||"errore sconosciuto")+".","error");}
-    finally{state.syncing=false;renderSettings();}
+    finally{state.syncing=false;renderSettings();document.querySelectorAll("#leagueNav button").forEach(b=>b.disabled=false);}
   }
 
   function normaliseTeam(value){
@@ -526,8 +538,9 @@
     document.querySelector(".bottom-nav").addEventListener("click",(event)=>{const button=event.target.closest("button[data-view]");if(button)showView(button.dataset.view);});
     $("leagueNav").addEventListener("click",(event)=>{
       const button=event.target.closest("button[data-league]");if(!button)return;
-      state.competition=button.dataset.league;localStorage.setItem(STORAGE.competition,state.competition);renderLeagueNav();
-      if(state.token)syncData();else{showView("settings");setMessage("Campionato scelto: "+leagueName(state.competition)+". Inserisci la chiave per aggiornarlo.");}
+      if(state.syncing)return;
+      refreshToken();state.competition=button.dataset.league;localStorage.setItem(STORAGE.competition,state.competition);selectDomesticData(state.competition);
+      if(state.token)syncData();else{showView("settings");setMessage("Chiave non salvata in questo browser: inseriscila una sola volta per tutti i campionati.", "error");}
     });
     $("matchGrid").addEventListener("click",(event)=>{const button=event.target.closest("button[data-match]");if(!button)return;state.selected=button.dataset.match;renderSummary();renderAnalysis();window.setTimeout(()=>$("analysisPanel").scrollIntoView({behavior:"smooth",block:"start"}),50);});
     $("analysisPanel").addEventListener("change",(event)=>{const input=event.target.closest("input[data-odd]");if(input)updateOdd(input.dataset.odd,input.value);});
@@ -553,7 +566,7 @@
     });
     $("saveFootballTokenBtn").addEventListener("click",()=>{const value=$("footballToken").value.trim();if(!value){setMessage("Incolla prima la chiave.","error");return;}state.token=value;localStorage.setItem(STORAGE.token,value);setMessage("Chiave risultati salvata solo su questo dispositivo.");});
     $("syncBtn").addEventListener("click",syncData);
-    $("removeFootballTokenBtn").addEventListener("click",()=>{state.token="";$("footballToken").value="";localStorage.removeItem(STORAGE.token);setMessage("Chiave risultati rimossa.");});
+    $("removeFootballTokenBtn").addEventListener("click",()=>{state.token="";$("footballToken").value="";localStorage.removeItem(STORAGE.token);const legacy=readJson("seriea_bet_v1",{});if(legacy.token){delete legacy.token;writeJson("seriea_bet_v1",legacy);}setMessage("Chiave risultati rimossa.");});
     $("saveOddsTokenBtn").addEventListener("click",()=>{const value=$("oddsToken").value.trim();if(!value){setMessage("Incolla la API key oppure usa le quote manuali.","error");return;}state.oddsToken=value;localStorage.setItem(STORAGE.oddsToken,value);setMessage("Chiave quote salvata solo su questo dispositivo.");});
     $("syncOddsBtn").addEventListener("click",()=>syncOdds(false));
     $("removeOddsTokenBtn").addEventListener("click",()=>{state.oddsToken="";$("oddsToken").value="";localStorage.removeItem(STORAGE.oddsToken);setMessage("Chiave quote rimossa.");});
@@ -571,7 +584,7 @@
     }catch{setMessage("Modalità offline non disponibile; l’app online continua a funzionare.","error");}
   }
 
-  bindEvents();renderAll(true);
+  bindEvents();const special=localStorage.getItem("football-v16-special-competition");if(!special&&!state.isDemo)selectDomesticData(state.competition);else renderAll(true);
   if(!state.isDemo&&state.updatedAt)setMessage("Ultimo aggiornamento: "+dateLabel(state.updatedAt)+". Scegli il campionato per scaricare dati nuovi.");
   registerServiceWorker();
 })();
