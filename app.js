@@ -333,7 +333,7 @@
   function renderSummary(){
     const prudent=recommendations.filter((item)=>item.evaluation.prudent).length;
     const withOdds=analyses.filter(a=>a.markets.some(m=>Number(state.odds[quoteKey(a.match.id,m.key)])>=1.01)).length;
-    const sample=state.history.filter((m)=>m.status==="FINISHED").length;
+    const sample=state.history.filter((m)=>m.status==="FINISHED").length;const referenceCount=analyses.filter(a=>a.match.referenceOdds?.length).length;const ref=$("referenceQuoteStatus");if(ref)ref.textContent="Quote esterne 1X2 pubblicate da ESPN: "+referenceCount+"/"+analyses.length+" gare visualizzate · non Sisal.";
     const summary=[["Partite",analyses.length,""],["Risultati studiati",sample,""],["Con quota reale",withOdds,withOdds?"amber":""],["Singole idonee",prudent,prudent?"green":"red"]];
     $("summaryCards").innerHTML=summary.map((item)=>'<div class="summary-card"><span>'+item[0]+'</span><strong class="'+item[2]+'">'+item[1]+'</strong></div>').join("");
     $("matchCount").textContent=String(analyses.length);const todayCount=$("todayCount");if(todayCount)todayCount.textContent=state.loadIssue?state.loadIssue+" · numero gare non garantito":!state.updatedAt?"Calendario non ancora caricato":futureFixtures(state.upcoming,1).length+" gare di oggi ancora da iniziare · ora italiana";
@@ -341,12 +341,12 @@
     $("matchGrid").innerHTML=analyses.map((analysis)=>{
       const item=recommendations.find((row)=>row.analysis.match.id===analysis.match.id),ev=item&&item.evaluation;
       const missingHistory=state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5;
-      const noQuotes=!analysis.markets.some(m=>Number(state.odds[quoteKey(analysis.match.id,m.key)])>=1.01);
+      const noQuotes=!analysis.markets.some(m=>Number(state.odds[quoteKey(analysis.match.id,m.key)])>=1.01);const reference=analysis.match.referenceOdds?.[0];
       const accepted=Boolean(!missingHistory&&ev&&ev.prudent),estimated=Boolean(!missingHistory&&ev&&ev.estimate),watch=Boolean(!missingHistory&&ev&&ev.watch);
       const tone=accepted?"green":missingHistory||noQuotes||estimated||watch?"amber":"red";
-      const decision=missingHistory?"STORICO INSUFFICIENTE":noQuotes?"QUOTE MANCANTI":accepted||estimated||watch?item.market.label:"NON VALIDATA";
-      const badge=missingHistory?"DATI INSUFF.":noQuotes?"SENZA QUOTE":accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"NON VALIDATA";
-      const footer=missingHistory?"Risultati squadra: "+analysis.sampleHome+" / "+analysis.sampleAway:noQuotes?"Nessuna quota disponibile":accepted?pct(ev.conservativeProbability)+" prudente · @"+dec(item.odd):estimated?pct(ev.conservativeProbability)+" · quota min "+dec(minimumOdd(ev.conservativeProbability)):watch?pct(ev.conservativeProbability)+" · non idonea":"Nessuna giocata";
+      const decision=missingHistory?"STORICO INSUFFICIENTE":noQuotes?(reference?"QUOTE ESTERNE 1X2":"QUOTE MANCANTI"):accepted||estimated||watch?item.market.label:"NON VALIDATA";
+      const badge=missingHistory?"DATI INSUFF.":noQuotes?(reference?"SOLO CONFRONTO":"SENZA QUOTE"):accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"NON VALIDATA";
+      const footer=missingHistory?"Risultati squadra: "+analysis.sampleHome+" / "+analysis.sampleAway:noQuotes?(reference?reference.provider+" · 1 "+dec(reference.home)+" / X "+dec(reference.draw)+" / 2 "+dec(reference.away):"Nessuna quota disponibile"):accepted?pct(ev.conservativeProbability)+" prudente · @"+dec(item.odd):estimated?pct(ev.conservativeProbability)+" · quota min "+dec(minimumOdd(ev.conservativeProbability)):watch?pct(ev.conservativeProbability)+" · non idonea":"Nessuna giocata";
       const width=!missingHistory&&!noQuotes&&(accepted||estimated||watch)?Math.round(ev.conservativeProbability*100):0;
       return '<button class="match-card '+(state.selected===analysis.match.id?"active":"")+'" data-match="'+esc(analysis.match.id)+'"><div class="match-meta"><span>'+esc(leagueName(analysis.match.competitionCode))+' · G.'+esc(analysis.match.matchday||"–")+'</span><time>'+esc(dateLabel(analysis.match.utcDate))+'</time></div><div class="teams"><span>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+'</span><b>VS</b><span>'+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</span></div><div class="match-decision"><span>Filtro</span><strong class="'+tone+'">'+esc(decision)+'</strong><em class="decision-badge '+tone+'">'+badge+'</em></div><span class="probability-bar"><i class="'+(tone==="amber"?"amber-bar":tone==="red"?"red-bar":"")+'" style="width:'+width+'%"></i></span><div class="match-footer"><span>'+esc(footer)+'</span><span>Apri analisi ›</span></div></button>';
     }).join("");
@@ -354,7 +354,7 @@
   function renderAnalysis(){
     const analysis=analyses.find((row)=>row.match.id===state.selected);
     if(!analysis){$("analysisPanel").innerHTML="";return;}
-    if(state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5){$("analysisPanel").innerHTML='<h2>Dati insufficienti</h2><p class="analysis-note">Risultati disponibili per le due squadre: '+analysis.sampleHome+' / '+analysis.sampleAway+'. Servono almeno 5 gare reali per ciascuna squadra. Non mostriamo percentuali calcolate su valori generici.</p>';return;}
+    if(state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5){$("analysisPanel").innerHTML='<h2>Dati insufficienti</h2><p class="analysis-note">Risultati disponibili per le due squadre: '+analysis.sampleHome+' / '+analysis.sampleAway+'. Servono almeno 5 gare reali per ciascuna squadra. Non mostriamo percentuali calcolate su valori generici.</p>'+publicOddsMarkup(analysis.match);return;}
     const recent=analyseMatches([analysis.match],state.history.filter(m=>m.competitionCode===analysis.match.competitionCode&&Number.isFinite(Date.parse(m.utcDate))&&Date.parse(m.utcDate)<Date.now()),"recent")[0];
     const validRecent=recent&&recent.sampleHome>=5&&recent.sampleAway>=5;
     const rows=analysis.markets.map((market)=>{
@@ -365,7 +365,7 @@
       return '<div class="market-row"><div class="market-name"><strong>'+esc(market.label)+'</strong><small>'+esc(market.group)+'</small></div><div class="market-cell"><span>Prob. prudente</span><strong>'+pct(ev.conservativeProbability)+'</strong></div><label class="odds-field"><input data-odd="'+esc(key)+'" inputmode="decimal" type="number" min="1.01" step=".01" value="'+(odd>=1.01?odd.toFixed(2):"")+'" placeholder="quota"><small title="'+esc(meta?meta.source:"")+'">'+esc(meta?meta.source:"Quota reale")+'</small></label><div class="market-cell value-cell"><span>Margine</span><strong class="'+valueClass+'">'+(odd>1?(ev.value>=0?"+":"")+Math.round(ev.value*100)+"%":"–")+'</strong></div><button class="add-market '+(inSlip?"added":"")+'" data-add="'+esc(analysis.match.id+"|"+market.key)+'">'+(inSlip?"Aggiunta":"Aggiungi")+'</button></div>';
     }).join("");
     const comparison=validRecent?'<div class="analysis-note"><strong>Modello recente (sperimentale):</strong> '+["1","X","2"].map(k=>k+": "+pct(recent.markets.find(m=>m.key===k).probability)).join(" · ")+' · Gol attesi: '+dec(recent.lambdaHome)+' / '+dec(recent.lambdaAway)+'. Il confronto storico è nella sezione verifica modelli.</div>':'<p class="analysis-note">Modello recente: storico squadra insufficiente.</p>';
-    $("analysisPanel").innerHTML='<div class="analysis-head"><div><p class="eyebrow">ANALISI DETTAGLIATA</p><h2>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+' <span>vs</span> '+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</h2><p>'+esc(dateLabel(analysis.match.utcDate))+'</p></div><div class="score-model"><span>Risultato modale</span><strong>'+esc(analysis.projectedScore)+'</strong></div></div><div class="model-grid"><div><span>Gol attesi casa</span><strong>'+dec(analysis.lambdaHome)+'</strong></div><div><span>Gol attesi ospite</span><strong>'+dec(analysis.lambdaAway)+'</strong></div><div><span>Affidabilità dati</span><strong>'+Math.round(analysis.reliability)+'%</strong></div><div><span>Campione squadre</span><strong>'+analysis.sampleHome+'+'+analysis.sampleAway+'</strong></div></div><div class="market-list">'+rows+'</div>'+comparison+'<p class="analysis-note"><strong>Filtro:</strong> probabilità Poisson corretta con affidabilità, backtest progressivo e quota reale. Senza almeno 40 casi storici ben calibrati il mercato non viene qualificato.</p>';
+    $("analysisPanel").innerHTML='<div class="analysis-head"><div><p class="eyebrow">ANALISI DETTAGLIATA</p><h2>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+' <span>vs</span> '+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</h2><p>'+esc(dateLabel(analysis.match.utcDate))+'</p></div><div class="score-model"><span>Risultato modale</span><strong>'+esc(analysis.projectedScore)+'</strong></div></div><div class="model-grid"><div><span>Gol attesi casa</span><strong>'+dec(analysis.lambdaHome)+'</strong></div><div><span>Gol attesi ospite</span><strong>'+dec(analysis.lambdaAway)+'</strong></div><div><span>Affidabilità dati</span><strong>'+Math.round(analysis.reliability)+'%</strong></div><div><span>Campione squadre</span><strong>'+analysis.sampleHome+'+'+analysis.sampleAway+'</strong></div></div><div class="market-list">'+rows+'</div>'+publicOddsMarkup(analysis.match)+comparison+'<p class="analysis-note"><strong>Filtro:</strong> probabilità Poisson corretta con affidabilità, backtest progressivo e quota reale. Senza almeno 40 casi storici ben calibrati il mercato non viene qualificato.</p>';
   }
   function stakeCap(){
     return state.strict?Math.max(.5,Math.min(MAX_STAKE,Math.floor((state.bankroll*.02)*2)/2)):MAX_STAKE;
@@ -477,6 +477,23 @@
       history:all.filter((m)=>m.status==="FINISHED"&&m.homeScore!=null&&m.awayScore!=null).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate)).slice(-260)
     };
   }
+  // Public odds are for comparison only, not verified Sisal prices.
+  function publicOdds(items){
+    if(!Array.isArray(items))return [];
+    const result=[];
+    const american=v=>{if(typeof v!=="number"&&typeof v!=="string")return null;if(String(v).trim()==="")return null;const n=Number(v);return Number.isFinite(n)&&Math.abs(n)>=100?Math.round((n>0?1+n/100:1+100/Math.abs(n))*100)/100:null;};
+    for(const o of items){
+      if(!o||typeof o.provider?.name!=="string"||!o.provider.name.trim())continue;
+      const home=american(o.homeTeamOdds?.moneyLine),draw=american(o.drawOdds?.moneyLine),away=american(o.awayTeamOdds?.moneyLine);
+      if(home&&draw&&away)result.push({provider:o.provider.name.slice(0,100),home,draw,away,readAt:new Date().toISOString()});
+    }
+    return result;
+  }
+  function publicOddsMarkup(match){
+    const rows=Array.isArray(match.referenceOdds)?match.referenceOdds:[];
+    if(!rows.length)return '<p class="analysis-note">Quote esterne 1X2: non pubblicate dalla fonte ESPN per questa gara.</p>';
+    return '<div class="analysis-note"><strong>Quote esterne 1X2 · solo confronto</strong>'+rows.map(r=>'<p>'+esc(r.provider)+' via ESPN: 1 '+dec(r.home)+' · X '+dec(r.draw)+' · 2 '+dec(r.away)+' · rilevate '+esc(dateLabel(r.readAt))+'</p>').join("")+'<p>Non sono quote Sisal e possono essere cambiate. Non utilizzate dal selettore.</p></div>';
+  }
   function normalisePublicMatch(event,code){
     const c=event?.competitions?.[0], type=c?.status?.type||event?.status?.type;
     if(!c||!type||!event.id)return null;
@@ -488,7 +505,7 @@
     if(!done&&type.name!=="STATUS_SCHEDULED")return null;
     if(done&&(h.score==null||a.score==null||h.score===""||a.score===""||!Number.isFinite(Number(h.score))||!Number.isFinite(Number(a.score))))return null;
     const team=t=>({id:Number(t.team.id),name:t.team.displayName||t.team.name||t.team.shortDisplayName,shortName:t.team.shortDisplayName||t.team.displayName||t.team.name});
-    return {id:"espn-"+code+"-"+event.id,utcDate:date,matchday:0,status:done?"FINISHED":"TIMED",competitionCode:code,homeTeam:team(h),awayTeam:team(a),homeScore:done?Number(h.score):null,awayScore:done?Number(a.score):null,source:"ESPN"};
+    return {id:"espn-"+code+"-"+event.id,utcDate:date,matchday:0,status:done?"FINISHED":"TIMED",competitionCode:code,homeTeam:team(h),awayTeam:team(a),homeScore:done?Number(h.score):null,awayScore:done?Number(a.score):null,source:"ESPN",referenceOdds:done?[]:publicOdds(c.odds)};
   }
   // ESPN rejects YYYYMMDD-YYYYMMDD since September 2026.
   // Request one month for the calendar, one calendar year for results.
