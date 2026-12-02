@@ -1,6 +1,6 @@
-const CACHE = "football-analyzer-v16-9-20261202";
+const CACHE = "football-analyzer-v17-0-20261202";
 const CORE = [
-  "./", "./index.html", "./styles.css", "./app.js?v=169", "./v167-uefa-loader.js?v=169", "./v166-stable.js?v=169", "./manifest.webmanifest",
+  "./", "./index.html", "./styles.css", "./app.js?v=170", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png",
   "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.ico"
 ];
