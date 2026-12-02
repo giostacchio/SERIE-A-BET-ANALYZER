@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#07120f">
-  <meta name="description" content="Football Bet Analyzer V16.9 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
-  <title>Football Bet Analyzer V16.9</title>
+  <meta name="description" content="Football Bet Analyzer V17.0 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
+  <title>Football Bet Analyzer V17.0</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -15,30 +15,30 @@
   <noscript>Per usare Football Bet Analyzer devi attivare JavaScript.</noscript>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V16.9</small></span></a>
+      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V17.0</small></span></a>
       <div class="top-actions"><button id="installBtn" class="ghost compact">Installa</button><button id="updateBtn" class="ghost compact">Aggiorna app</button></div>
     </header>
 
     <section class="status-strip" aria-live="polite">
       <span id="dataDot" class="data-dot demo"></span>
-      <div><strong id="dataMode">DATI DIMOSTRATIVI</strong><p id="message">Inserisci la chiave gratuita nelle Impostazioni per caricare partite e risultati reali.</p></div>
+      <div><strong id="dataMode">DATI DIMOSTRATIVI</strong><p id="message">Caricamento delle fonti pubbliche senza token.</p></div>
     </section>
 
-    <nav id="leagueNav" class="league-nav" aria-label="Campionato">
+    <nav id="leagueNav" class="league-nav" aria-label="Campionato"><button data-league="ALL6"><span>🌍</span><strong>Tutti i 6 campionati</strong><small>4 campionati + Champions + Europa League</small></button>
       <button data-league="ALL"><span>🌍</span><strong>Campionati 4</strong><small>Serie A · Premier · Liga · Ligue 1</small></button>
       <button data-league="SA" class="active"><span>🇮🇹</span><strong>Serie A</strong><small>Italia</small></button>
       <button data-league="PL"><span>🏴</span><strong>Premier</strong><small>Inghilterra</small></button>
       <button data-league="PD"><span>🇪🇸</span><strong>LaLiga</strong><small>Spagna</small></button>
       <button data-league="FL1"><span>🇫🇷</span><strong>Ligue 1</strong><small>Francia</small></button>
-      <button data-euro-league="UEFA"><span>🌐</span><strong>Coppe UEFA</strong><small>Champions + Europa League</small></button>
-      <button data-euro-league="CL"><span>🏆</span><strong>Champions</strong><small>UEFA</small></button>
-      <button data-euro-league="EL"><span>🟠</span><strong>Europa League</strong><small>Calendario UEFA automatico</small></button>
+      <button data-league="UEFA"><span>🌐</span><strong>Coppe UEFA</strong><small>Champions + Europa League</small></button>
+      <button data-league="CL"><span>🏆</span><strong>Champions</strong><small>UEFA</small></button>
+      <button data-league="EL"><span>🟠</span><strong>Europa League</strong><small>Calendario e risultati pubblici</small></button>
     </nav>
 
     <main>
       <section id="view-analysis" class="view active">
         <div class="page-head"><div><p class="eyebrow">CALENDARIO · ORA ITALIANA</p><h1>Partite da analizzare</h1></div><div class="count-badge"><strong id="matchCount">0</strong><span>partite</span></div></div>
-        <div class="panel" style="margin-bottom:12px"><label for="dateFilter">Periodo del calendario<select id="dateFilter"><option value="today">Oggi</option><option value="tomorrow">Domani</option><option value="7" selected>Prossimi 7 giorni (oggi incluso)</option><option value="all">Prossimi 14 giorni</option></select></label><p id="todayCount" class="analysis-note" aria-live="polite"></p></div><div id="summaryCards" class="summary-grid"></div>
+        <div class="panel" style="margin-bottom:12px"><label for="dateFilter">Periodo del calendario<select id="dateFilter"><option value="today">Oggi</option><option value="tomorrow">Domani</option><option value="7" selected>Prossimi 7 giorni (oggi incluso)</option><option value="all">Prossimi 14 giorni</option></select></label><button id="refreshPublic" type="button" class="secondary">↻ Aggiorna calendario e risultati</button><p id="todayCount" class="analysis-note" aria-live="polite"></p></div><div id="summaryCards" class="summary-grid"></div>
         <div id="matchGrid" class="match-grid"></div>
         <section id="analysisPanel" class="panel analysis-panel"></section><section class="panel" style="margin-top:16px"><h2>Verifica dei modelli statistici</h2><p>Modello originale e modello sperimentale con peso maggiore alle gare recenti e correzione casa/trasferta.</p><div id="modelAudit"></div></section>
       </section>
@@ -75,16 +75,9 @@
         <div class="page-head"><div><p class="eyebrow">CONFIGURAZIONE</p><h1>Dati, quote e limiti</h1></div></div>
         <div class="settings-grid">
           <section class="panel">
-            <div class="setting-icon">↻</div><h2>Partite e risultati</h2><p>Una sola chiave football-data.org per tutti i campionati inclusi nel piano. Resta in questo browser e viene inviata soltanto al fornitore; su altri dispositivi va inserita una volta.</p>
-            <label>API token football-data.org<input id="footballToken" type="password" autocomplete="off" placeholder="Incolla X-Auth-Token"></label>
-            <div class="button-row"><button id="saveFootballTokenBtn" class="primary">Salva</button><button id="syncBtn" class="secondary">Salva e aggiorna</button><button id="removeFootballTokenBtn" class="text-button">Rimuovi</button></div>
-            <a href="https://www.football-data.org/client/register" target="_blank" rel="noreferrer">Crea la chiave gratuita ↗</a>
-          </section>
+            <div class="setting-icon">↻</div><h2>Partite e risultati</h2><p>Calendario e risultati ESPN pubblici, senza registrazione. Le chiavi sono facoltative e servono soltanto come alternativa.</p><button id="syncBtn" class="secondary">Aggiorna dati</button><details><summary>Configurazione facoltativa (avanzata)</summary><label>Token football-data.org<input id="footballToken" type="password" autocomplete="off"></label><div class="button-row"><button id="saveFootballTokenBtn" class="primary">Salva</button><button id="removeFootballTokenBtn" class="text-button">Rimuovi</button></div></details></section>
           <section class="panel">
-            <div class="setting-icon">%</div><h2>Quote reali</h2><p>La V16 richiede una quota reale per qualificare una giocata. Puoi inserirla manualmente nell’analisi; TheRundown resta facoltativo.</p>
-            <label>API key TheRundown<input id="oddsToken" type="password" autocomplete="off" placeholder="Facoltativa"></label>
-            <div class="button-row"><button id="saveOddsTokenBtn" class="primary">Salva</button><button id="syncOddsBtn" class="secondary">Scarica quote</button><button id="removeOddsTokenBtn" class="text-button">Rimuovi</button></div>
-          </section>
+            <div class="setting-icon">%</div><h2>Quote reali</h2><p>Le quote Sisal non sono collegate automaticamente. Non vengono inventate o ricavate dalle probabilità del modello. Se disponibili, puoi annotare quote reali manualmente nella scheda della gara.</p><details><summary>Fonte quote alternativa (facoltativa)</summary><label>API key TheRundown<input id="oddsToken" type="password" autocomplete="off"></label><div class="button-row"><button id="saveOddsTokenBtn" class="primary">Salva</button><button id="syncOddsBtn" class="secondary">Scarica quote</button><button id="removeOddsTokenBtn" class="text-button">Rimuovi</button></div></details></section>
           <section class="panel">
             <div class="setting-icon">€</div><h2>Disciplina capitale basso</h2>
             <label>Budget mensile<input id="bankrollInput" type="number" min="5" step="5" value="50"></label>
@@ -102,8 +95,6 @@
       <button data-view="settings"><span>⚙</span>Impostazioni</button>
     </nav>
   </div>
-  <script src="./app.js?v=169" defer></script>
-  <script src="./v167-uefa-loader.js?v=169" defer></script>
-  <script src="./v166-stable.js?v=169" defer></script>
-</body>
+  <script src="./app.js?v=170" defer></script>
+  </body>
 </html>
