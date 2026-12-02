@@ -355,6 +355,21 @@
     renderSisalStatus();
     if(!window.SisalReference.fresh())void read();
   }
+  function quickForecast(analysis){
+    if(state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5)return null;
+    const values=["1","X","2"].map(key=>({key,p:analysis.markets.find(m=>m.key===key)?.probability}));
+    if(values.some(v=>!Number.isFinite(v.p)||v.p<0||v.p>1))return null;
+    const sorted=values.slice().sort((a,b)=>b.p-a.p);
+    const top=sorted[0],close=top.p-sorted[1].p<.05;
+    return {values,top,close};
+  }
+  function quickForecastMarkup(analysis){
+    const f=quickForecast(analysis);
+    if(!f)return '<div class="quick-forecast"><strong>Storico insufficiente</strong><small>Campione: '+analysis.sampleHome+' / '+analysis.sampleAway+' partite</small></div>';
+    const r=analysis.match,home=r.homeTeam.shortName||r.homeTeam.name,away=r.awayTeam.shortName||r.awayTeam.name;
+    const name=f.top.key==="1"?home:f.top.key==="2"?away:"Pareggio";
+    return '<div class="quick-forecast"><div class="quick-forecast-title"><span>Esito più probabile · modello</span><strong>'+esc(name)+' · '+pct(f.top.p)+'</strong></div><div class="quick-probs">'+f.values.map(v=>'<span><small>'+v.key+'</small><b>'+pct(v.p)+'</b></span>').join("")+'</div><small>'+esc(f.close?"Esiti vicini: previsione incerta.":f.top.p<.5?"Nessun esito raggiunge il 50%.":"Gli altri esiti restano possibili.")+' Gol attesi: '+dec(analysis.lambdaHome)+' / '+dec(analysis.lambdaAway)+' · campione '+analysis.sampleHome+' / '+analysis.sampleAway+'.</small></div>';
+  }
   function renderSummary(){
     renderSisalStatus();
     const prudent=recommendations.filter((item)=>item.evaluation.prudent).length;
@@ -374,7 +389,7 @@
       const badge=missingHistory?"DATI INSUFF.":noQuotes?(sisal?"RIFERIMENTO PDF":reference?"SOLO CONFRONTO":"SENZA QUOTE"):accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"NON VALIDATA";
       const footer=missingHistory?"Risultati squadra: "+analysis.sampleHome+" / "+analysis.sampleAway:noQuotes?(sisal?sisalText(sisal)+" · "+sisal.stamp.date+" "+sisal.stamp.time:reference?reference.provider+" · 1 "+dec(reference.home)+" / X "+dec(reference.draw)+" / 2 "+dec(reference.away):"Nessuna quota disponibile"):accepted?pct(ev.conservativeProbability)+" prudente · @"+dec(item.odd):estimated?pct(ev.conservativeProbability)+" · quota min "+dec(minimumOdd(ev.conservativeProbability)):watch?pct(ev.conservativeProbability)+" · non idonea":"Nessuna giocata";
       const width=!missingHistory&&!noQuotes&&(accepted||estimated||watch)?Math.round(ev.conservativeProbability*100):0;
-      return '<button class="match-card '+(state.selected===analysis.match.id?"active":"")+'" data-match="'+esc(analysis.match.id)+'"><div class="match-meta"><span>'+esc(leagueName(analysis.match.competitionCode))+' · G.'+esc(analysis.match.matchday||"–")+'</span><time>'+esc(dateLabel(analysis.match.utcDate))+'</time></div><div class="teams"><span>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+'</span><b>VS</b><span>'+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</span></div><div class="match-decision"><span>Filtro</span><strong class="'+tone+'">'+esc(decision)+'</strong><em class="decision-badge '+tone+'">'+badge+'</em></div><span class="probability-bar"><i class="'+(tone==="amber"?"amber-bar":tone==="red"?"red-bar":"")+'" style="width:'+width+'%"></i></span><div class="match-footer"><span>'+esc(footer)+'</span><span>Apri analisi ›</span></div></button>';
+      return '<button class="match-card '+(state.selected===analysis.match.id?"active":"")+'" data-match="'+esc(analysis.match.id)+'"><div class="match-meta"><span>'+esc(leagueName(analysis.match.competitionCode))+' · G.'+esc(analysis.match.matchday||"–")+'</span><time>'+esc(dateLabel(analysis.match.utcDate))+'</time></div><div class="teams"><span>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+'</span><b>VS</b><span>'+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</span></div>'+quickForecastMarkup(analysis)+'<div class="match-decision"><span>Filtro quote</span><strong class="'+tone+'">'+esc(decision)+'</strong><em class="decision-badge '+tone+'">'+badge+'</em></div><span class="probability-bar"><i class="'+(tone==="amber"?"amber-bar":tone==="red"?"red-bar":"")+'" style="width:'+width+'%"></i></span><div class="match-footer"><span>'+esc(footer)+'</span><span>Apri analisi ›</span></div></button>';
     }).join("");
   }
   function renderAnalysis(){
