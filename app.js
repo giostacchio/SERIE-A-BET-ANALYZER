@@ -305,10 +305,10 @@
     const conservativeProbability=Math.min(dataAdjusted,dataAdjusted*.7+marketImplied*.3);
     const value=hasRealOdd?Number(odd)*conservativeProbability-1:0,calibrationScore=tested?Math.max(0,1-backtest.calibrationGap*4):0;
     const score=conservativeProbability*.6+(analysis.reliability/100)*.2+calibrationScore*.2;
-    const dataQualified=conservativeProbability>=.64&&analysis.reliability>=70&&tested&&backtest.calibrationGap<=.08;
+    const dataQualified=!state.isDemo&&analysis.sampleHome>=5&&analysis.sampleAway>=5&&conservativeProbability>=.64&&analysis.reliability>=70&&tested&&backtest.calibrationGap<=.08;
     const prudent=hasRealOdd&&Number(odd)>=1.18&&Number(odd)<=2.05&&dataQualified&&value>=.025&&value<=.15;
     const estimate=!hasRealOdd&&dataQualified;
-    const watch=!prudent&&!estimate&&conservativeProbability>=.6&&analysis.reliability>=64&&tested&&backtest.calibrationGap<=.12;
+    const watch=!state.isDemo&&analysis.sampleHome>=5&&analysis.sampleAway>=5&&!prudent&&!estimate&&conservativeProbability>=.6&&analysis.reliability>=64&&tested&&backtest.calibrationGap<=.12;
     return {hasRealOdd,tested,conservativeProbability,value,score,dataQualified,prudent,estimate,watch};
   }
   function refreshDerived(rebuild){
@@ -330,7 +330,7 @@
   }
   function renderSummary(){
     const prudent=recommendations.filter((item)=>item.evaluation.prudent).length;
-    const withOdds=recommendations.filter((item)=>item.evaluation.hasRealOdd).length;
+    const withOdds=analyses.filter(a=>a.markets.some(m=>Number(state.odds[quoteKey(a.match.id,m.key)])>=1.01)).length;
     const sample=state.history.filter((m)=>m.status==="FINISHED").length;
     const summary=[["Partite",analyses.length,""],["Risultati studiati",sample,""],["Con quota reale",withOdds,withOdds?"amber":""],["Singole idonee",prudent,prudent?"green":"red"]];
     $("summaryCards").innerHTML=summary.map((item)=>'<div class="summary-card"><span>'+item[0]+'</span><strong class="'+item[2]+'">'+item[1]+'</strong></div>').join("");
@@ -338,18 +338,21 @@
     if(!analyses.length){$("matchGrid").innerHTML='<div class="empty-state">Nessuna gara nel periodo selezionato. Cambia periodo o aggiorna i dati.</div>';return;}
     $("matchGrid").innerHTML=analyses.map((analysis)=>{
       const item=recommendations.find((row)=>row.analysis.match.id===analysis.match.id),ev=item&&item.evaluation;
-      const accepted=Boolean(!state.isDemo&&ev&&ev.prudent),estimated=Boolean(ev&&ev.estimate),watch=Boolean(ev&&ev.watch);
-      const tone=accepted?"green":estimated||watch?"amber":"red";
-      const decision=accepted||estimated||watch?item.market.label:"PASSA";
-      const badge=accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"SCARTATA";
-      const footer=accepted?pct(ev.conservativeProbability)+" prudente · @"+dec(item.odd):estimated?pct(ev.conservativeProbability)+" · quota min "+dec(minimumOdd(ev.conservativeProbability)):watch?pct(ev.conservativeProbability)+" · non idonea":"Nessuna giocata";
-      const width=accepted||estimated||watch?Math.round(ev.conservativeProbability*100):2;
+      const missingHistory=state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5;
+      const noQuotes=!analysis.markets.some(m=>Number(state.odds[quoteKey(analysis.match.id,m.key)])>=1.01);
+      const accepted=Boolean(!missingHistory&&ev&&ev.prudent),estimated=Boolean(!missingHistory&&ev&&ev.estimate),watch=Boolean(!missingHistory&&ev&&ev.watch);
+      const tone=accepted?"green":missingHistory||noQuotes||estimated||watch?"amber":"red";
+      const decision=missingHistory?"STORICO INSUFFICIENTE":noQuotes?"QUOTE MANCANTI":accepted||estimated||watch?item.market.label:"NON VALIDATA";
+      const badge=missingHistory?"DATI INSUFF.":noQuotes?"SENZA QUOTE":accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"NON VALIDATA";
+      const footer=missingHistory?"Risultati squadra: "+analysis.sampleHome+" / "+analysis.sampleAway:noQuotes?"Nessuna quota disponibile":accepted?pct(ev.conservativeProbability)+" prudente · @"+dec(item.odd):estimated?pct(ev.conservativeProbability)+" · quota min "+dec(minimumOdd(ev.conservativeProbability)):watch?pct(ev.conservativeProbability)+" · non idonea":"Nessuna giocata";
+      const width=!missingHistory&&!noQuotes&&(accepted||estimated||watch)?Math.round(ev.conservativeProbability*100):0;
       return '<button class="match-card '+(state.selected===analysis.match.id?"active":"")+'" data-match="'+esc(analysis.match.id)+'"><div class="match-meta"><span>'+esc(leagueName(analysis.match.competitionCode))+' · G.'+esc(analysis.match.matchday||"–")+'</span><time>'+esc(dateLabel(analysis.match.utcDate))+'</time></div><div class="teams"><span>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+'</span><b>VS</b><span>'+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</span></div><div class="match-decision"><span>Filtro</span><strong class="'+tone+'">'+esc(decision)+'</strong><em class="decision-badge '+tone+'">'+badge+'</em></div><span class="probability-bar"><i class="'+(tone==="amber"?"amber-bar":tone==="red"?"red-bar":"")+'" style="width:'+width+'%"></i></span><div class="match-footer"><span>'+esc(footer)+'</span><span>Apri analisi ›</span></div></button>';
     }).join("");
   }
   function renderAnalysis(){
     const analysis=analyses.find((row)=>row.match.id===state.selected);
     if(!analysis){$("analysisPanel").innerHTML="";return;}
+    if(state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5){$("analysisPanel").innerHTML='<h2>Dati insufficienti</h2><p class="analysis-note">Risultati disponibili per le due squadre: '+analysis.sampleHome+' / '+analysis.sampleAway+'. Servono almeno 5 gare reali per ciascuna squadra. Non mostriamo percentuali calcolate su valori generici.</p>';return;}
     const recent=analyseMatches([analysis.match],state.history.filter(m=>m.competitionCode===analysis.match.competitionCode&&Number.isFinite(Date.parse(m.utcDate))&&Date.parse(m.utcDate)<Date.now()),"recent")[0];
     const validRecent=recent&&recent.sampleHome>=5&&recent.sampleAway>=5;
     const rows=analysis.markets.map((market)=>{
@@ -384,6 +387,7 @@
     $("budgetHelp").textContent="Disponibile € "+dec(remaining)+" · massimo per giocata € "+dec(cap);
   }
   function renderGenerated(){
+    if(!analyses.some(a=>!state.isDemo&&a.sampleHome>=5&&a.sampleAway>=5)){$("generatedBox").innerHTML='<div class="pass-card"><strong>Analisi non disponibile</strong><p>Non sono presenti sufficienti risultati reali delle squadre. Il calendario da solo non permette previsioni attendibili.</p></div>';return;}
     const prudent=(state.isDemo?[]:recommendations.filter((item)=>item.evaluation.prudent)).sort((a,b)=>b.evaluation.score-a.evaluation.score);
     const estimates=(state.isDemo?[]:recommendations.filter((item)=>item.evaluation.estimate)).sort((a,b)=>b.evaluation.score-a.evaluation.score);
     if(prudent.length){
@@ -570,6 +574,7 @@
   function addPick(matchId,marketKey){
     const analysis=analyses.find((row)=>row.match.id===matchId),market=analysis&&analysis.markets.find((row)=>row.key===marketKey);
     if(!analysis||!market)return;
+    if(state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5){setMessage("Storico insufficiente: analisi non disponibile.","error");return;}
     const odd=Number(state.odds[quoteKey(matchId,marketKey)]||0);
     if(odd<1.01){setMessage("Inserisci prima la quota realmente disponibile.","error");return;}
     const ev=evaluateMarket(analysis,market,odd,backtests[market.key]);
