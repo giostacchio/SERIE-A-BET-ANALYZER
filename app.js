@@ -330,23 +330,49 @@
     $("dataMode").textContent=state.isDemo?"DATI DIMOSTRATIVI":leagueName(state.loadedCompetition).toUpperCase()+(state.updatedAt?" · DATI DEL "+dateLabel(state.updatedAt):" · DATI NON CARICATI");
     $("dataDot").className="data-dot"+(state.loadIssue?" error":state.isDemo?" demo":"");if(state.loadIssue)$("dataMode").textContent=leagueName(state.loadedCompetition).toUpperCase()+" · "+state.loadIssue.toUpperCase();
   }
+  function sisalReference(match){return window.SisalReference?.find(match)||null;}
+  function sisalLabel(r){return "Sisal PDF "+r.stamp.date+" "+r.stamp.time;}
+  function sisalText(r){return "1 "+dec(r.prices[0])+" · X "+dec(r.prices[1])+" · 2 "+dec(r.prices[2]);}
+  function renderSisalStatus(){
+    const node=$("sisalStatus");if(!node)return;
+    const snap=window.SisalReference?.get(),count=analyses.filter(a=>sisalReference(a.match)).length;
+    node.textContent=snap?count+"/"+analyses.length+" gare visualizzate associate al PDF · "+snap.stamp.date+" "+snap.stamp.time+" · "+(window.SisalReference.fresh()?"documento recente":"copia storica/non attuale")+". Quote indicative, non live.":"Nessun PDF Sisal acquisito.";
+  }
+  function sisalMarkup(match){
+    const r=sisalReference(match);return r?'<div class="analysis-note"><strong>Quote Sisal 1X2 · confronto</strong><p>'+esc(sisalText(r))+'</p><p>'+esc(sisalLabel(r))+' · '+(window.SisalReference.fresh()?"documento recente":"copia storica/non attuale")+'. Non sono quote live; non vengono trasferite alla schedina.</p></div>':"";
+  }
+  function bindSisal(){
+    const input=$("sisalInput"),btn=$("sisalRefresh"),msg=$("sisalMessage");if(!input||!btn||!window.SisalReference)return;
+    let busy=false;
+    async function read(file){
+      if(busy)return;busy=true;btn.disabled=true;input.disabled=true;msg.textContent=file?"Lettura PDF…":"Verifica accesso automatico Sisal…";
+      try{const r=await window.SisalReference.read(file);msg.textContent=r.rows.length+" righe acquisite. Le partite corrispondenti mostrano ora le quote di riferimento.";}
+      catch(e){msg.textContent="Fonte non disponibile: "+(e.message||e)+". La copia precedente rimane disponibile; puoi importare un PDF locale.";}
+      finally{busy=false;btn.disabled=false;input.disabled=false;renderSisalStatus();}
+    }
+    btn.onclick=()=>read();input.onchange=()=>{if(input.files[0])read(input.files[0]);};
+    window.addEventListener("sisal-reference-change",()=>{renderSummary();renderAnalysis();});
+    renderSisalStatus();
+    if(!window.SisalReference.fresh())void read();
+  }
   function renderSummary(){
+    renderSisalStatus();
     const prudent=recommendations.filter((item)=>item.evaluation.prudent).length;
     const withOdds=analyses.filter(a=>a.markets.some(m=>Number(state.odds[quoteKey(a.match.id,m.key)])>=1.01)).length;
     const sample=state.history.filter((m)=>m.status==="FINISHED").length;const referenceCount=analyses.filter(a=>a.match.referenceOdds?.length).length;const ref=$("referenceQuoteStatus");if(ref)ref.textContent="Quote esterne 1X2 pubblicate da ESPN: "+referenceCount+"/"+analyses.length+" gare visualizzate · non Sisal.";
-    const summary=[["Partite",analyses.length,""],["Risultati studiati",sample,""],["Con quota reale",withOdds,withOdds?"amber":""],["Singole idonee",prudent,prudent?"green":"red"]];
+    const sisalCount=analyses.filter(a=>sisalReference(a.match)).length;const summary=[["Partite",analyses.length,""],["Risultati studiati",sample,""],["Con quote Sisal PDF",sisalCount,""],["Quote inserite",withOdds,""]];
     $("summaryCards").innerHTML=summary.map((item)=>'<div class="summary-card"><span>'+item[0]+'</span><strong class="'+item[2]+'">'+item[1]+'</strong></div>').join("");
     $("matchCount").textContent=String(analyses.length);const todayCount=$("todayCount");if(todayCount)todayCount.textContent=state.loadIssue?state.loadIssue+" · numero gare non garantito":!state.updatedAt?"Calendario non ancora caricato":futureFixtures(state.upcoming,1).length+" gare di oggi ancora da iniziare · ora italiana";
     if(!analyses.length){$("matchGrid").innerHTML='<div class="empty-state">'+esc(state.loadIssue?"Dati non disponibili o incompleti: non equivale a zero partite.":!state.updatedAt?"Calendario non ancora caricato.":"Nessuna gara nel periodo selezionato. Cambia periodo o aggiorna i dati.")+'</div>';return;}
     $("matchGrid").innerHTML=analyses.map((analysis)=>{
       const item=recommendations.find((row)=>row.analysis.match.id===analysis.match.id),ev=item&&item.evaluation;
       const missingHistory=state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5;
-      const noQuotes=!analysis.markets.some(m=>Number(state.odds[quoteKey(analysis.match.id,m.key)])>=1.01);const reference=analysis.match.referenceOdds?.[0];
+      const noQuotes=!analysis.markets.some(m=>Number(state.odds[quoteKey(analysis.match.id,m.key)])>=1.01);const reference=analysis.match.referenceOdds?.[0];const sisal=sisalReference(analysis.match);
       const accepted=Boolean(!missingHistory&&ev&&ev.prudent),estimated=Boolean(!missingHistory&&ev&&ev.estimate),watch=Boolean(!missingHistory&&ev&&ev.watch);
       const tone=accepted?"green":missingHistory||noQuotes||estimated||watch?"amber":"red";
-      const decision=missingHistory?"STORICO INSUFFICIENTE":noQuotes?(reference?"QUOTE ESTERNE 1X2":"QUOTE MANCANTI"):accepted||estimated||watch?item.market.label:"NON VALIDATA";
-      const badge=missingHistory?"DATI INSUFF.":noQuotes?(reference?"SOLO CONFRONTO":"SENZA QUOTE"):accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"NON VALIDATA";
-      const footer=missingHistory?"Risultati squadra: "+analysis.sampleHome+" / "+analysis.sampleAway:noQuotes?(reference?reference.provider+" · 1 "+dec(reference.home)+" / X "+dec(reference.draw)+" / 2 "+dec(reference.away):"Nessuna quota disponibile"):accepted?pct(ev.conservativeProbability)+" prudente · @"+dec(item.odd):estimated?pct(ev.conservativeProbability)+" · quota min "+dec(minimumOdd(ev.conservativeProbability)):watch?pct(ev.conservativeProbability)+" · non idonea":"Nessuna giocata";
+      const decision=missingHistory?"STORICO INSUFFICIENTE":noQuotes?(sisal?"QUOTE SISAL · PDF":reference?"QUOTE ESTERNE 1X2":"QUOTE MANCANTI"):accepted||estimated||watch?item.market.label:"NON VALIDATA";
+      const badge=missingHistory?"DATI INSUFF.":noQuotes?(sisal?"RIFERIMENTO PDF":reference?"SOLO CONFRONTO":"SENZA QUOTE"):accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"NON VALIDATA";
+      const footer=missingHistory?"Risultati squadra: "+analysis.sampleHome+" / "+analysis.sampleAway:noQuotes?(sisal?sisalText(sisal)+" · "+sisal.stamp.date+" "+sisal.stamp.time:reference?reference.provider+" · 1 "+dec(reference.home)+" / X "+dec(reference.draw)+" / 2 "+dec(reference.away):"Nessuna quota disponibile"):accepted?pct(ev.conservativeProbability)+" prudente · @"+dec(item.odd):estimated?pct(ev.conservativeProbability)+" · quota min "+dec(minimumOdd(ev.conservativeProbability)):watch?pct(ev.conservativeProbability)+" · non idonea":"Nessuna giocata";
       const width=!missingHistory&&!noQuotes&&(accepted||estimated||watch)?Math.round(ev.conservativeProbability*100):0;
       return '<button class="match-card '+(state.selected===analysis.match.id?"active":"")+'" data-match="'+esc(analysis.match.id)+'"><div class="match-meta"><span>'+esc(leagueName(analysis.match.competitionCode))+' · G.'+esc(analysis.match.matchday||"–")+'</span><time>'+esc(dateLabel(analysis.match.utcDate))+'</time></div><div class="teams"><span>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+'</span><b>VS</b><span>'+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</span></div><div class="match-decision"><span>Filtro</span><strong class="'+tone+'">'+esc(decision)+'</strong><em class="decision-badge '+tone+'">'+badge+'</em></div><span class="probability-bar"><i class="'+(tone==="amber"?"amber-bar":tone==="red"?"red-bar":"")+'" style="width:'+width+'%"></i></span><div class="match-footer"><span>'+esc(footer)+'</span><span>Apri analisi ›</span></div></button>';
     }).join("");
@@ -490,9 +516,10 @@
     return result;
   }
   function publicOddsMarkup(match){
+    const sisal=sisalMarkup(match);
     const rows=Array.isArray(match.referenceOdds)?match.referenceOdds:[];
-    if(!rows.length)return '<p class="analysis-note">Quote esterne 1X2: non pubblicate dalla fonte ESPN per questa gara.</p>';
-    return '<div class="analysis-note"><strong>Quote esterne 1X2 · solo confronto</strong>'+rows.map(r=>'<p>'+esc(r.provider)+' via ESPN: 1 '+dec(r.home)+' · X '+dec(r.draw)+' · 2 '+dec(r.away)+' · rilevate '+esc(dateLabel(r.readAt))+'</p>').join("")+'<p>Non sono quote Sisal e possono essere cambiate. Non utilizzate dal selettore.</p></div>';
+    if(!rows.length)return sisal||'<p class="analysis-note">Quote esterne 1X2: non pubblicate dalla fonte ESPN per questa gara.</p>';
+    return sisal+'<div class="analysis-note"><strong>Quote esterne 1X2 · solo confronto</strong>'+rows.map(r=>'<p>'+esc(r.provider)+' via ESPN: 1 '+dec(r.home)+' · X '+dec(r.draw)+' · 2 '+dec(r.away)+' · rilevate '+esc(dateLabel(r.readAt))+'</p>').join("")+'<p>Non sono quote Sisal e possono essere cambiate. Non utilizzate dal selettore.</p></div>';
   }
   function normalisePublicMatch(event,code){
     const c=event?.competitions?.[0], type=c?.status?.type||event?.status?.type;
@@ -739,5 +766,6 @@
   bindEvents();localStorage.removeItem("football-v16-special-competition");localStorage.setItem(STORAGE.competition,state.competition);selectDomesticData(state.competition);
   setMessage("Caricamento dati pubblici · nessun token obbligatorio.");
   registerServiceWorker();
+  bindSisal();
   void syncData();
 })();
