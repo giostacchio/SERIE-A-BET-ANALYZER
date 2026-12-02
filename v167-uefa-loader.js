@@ -96,17 +96,19 @@
       let body = line.replace(/\s*\((\d{1,2}:\d{2})(?:\s*(?:CET|CEST))?\)\s*$/i, '').trim();
       let home = '', away = '';
 
-      let m = body.match(/^(.+?)\s+(?:vs|v\.?|[-–—])\s+(.+)$/i);
-      if (m) { home = clean(m[1]); away = clean(m[2]); }
-      if (!home || !away) {
-        m = body.match(/^(.+?)\s+\d+\s*[-–—]\s*\d+\s+(.+)$/);
-        if (m) { home = clean(m[1]); away = clean(m[2]); }
+      const score = body.match(/^(.+?)\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})\s+(.+)$/);
+      if (score) {
+        home=clean(score[1]);away=clean(score[4]);
+      } else {
+        const m=body.match(/^(.+?)\s+(?:vs|v\.?|[-–—])\s+(.+)$/i);
+        if(m){home=clean(m[1]);away=clean(m[2]);}
       }
-      if (!home || !away) continue;
-      home = home.replace(/\s+\d+\s*[-–—]\s*\d+.*$/, '').trim();
-      away = away.replace(/\s+\d+\s*[-–—]\s*\d+.*$/, '').trim();
-      if (!home || !away) continue;
-      out.push(fixture(code, md, localIso(date, time), home, away));
+      if(!home||!away||/^\d|\d$/.test(home)||/^\d/.test(away))continue;
+      if(/highlights|watch|table|standings|seeded/i.test(home+' '+away))continue;
+      const rec=fixture(code,md,localIso(date,time),home,away);
+      if(score && Date.parse(rec.utcDate)<Date.now()){rec.status='FINISHED';rec.homeScore=Number(score[2]);rec.awayScore=Number(score[3]);}
+      else if(score)continue;
+      out.push(rec);
     }
 
     const unique = new Map();
@@ -201,7 +203,7 @@
       try {
         const parsed = parseFixtures(await fetchText(url), code);
         const selected = selectCurrent(parsed);
-        if (selected.length) return { code, source:'UEFA', upcoming:selected, history:[] };
+        if (selected.length || parsed.some(m=>m.status==='FINISHED')) return { code, source:'UEFA · pagina risultati', upcoming:selected, history:parsed.filter(m=>m.status==='FINISHED') };
         errors.push('nessuna partita letta');
       } catch (e) { errors.push(e && e.message || 'errore'); }
     }
@@ -231,12 +233,12 @@
     return { code, source:'football-data.org', upcoming, history };
   }
   async function loadEuropean(code, token) {
-    try { return await loadApi(code, token); } catch (_) { return loadCalendar(code); }
+    try { return await loadApi(code, token); } catch (e) { const result=await loadCalendar(code);result.apiIssue=e.message||'API non disponibile';return result; }
   }
 
   function saveSnapshot(target, loaded, failures) {
     let upcoming = loaded.flatMap((r) => r.upcoming).sort((a,b) => Date.parse(a.utcDate)-Date.parse(b.utcDate));
-    if (!upcoming.length) throw new Error('nessuna partita disponibile');
+    if (!loaded.length) throw new Error('nessun dato disponibile');
 
     const old = readJson(SNAPSHOT_KEY, null);
     if(old && old.isDemo===false && ['ALL','SA','PL','PD','FL1'].includes(old.loadedCompetition) && Array.isArray(old.upcoming) && Array.isArray(old.history) && old.upcoming.concat(old.history).every(m=>['SA','PL','PD','FL1'].includes(m.competitionCode))){
@@ -259,7 +261,7 @@
     localStorage.setItem(COMP_KEY, 'ALL');
     localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ upcoming, history, loadedCompetition:'ALL', updatedAt:new Date().toISOString(), isDemo:false }));
     const sources = Array.from(new Set(loaded.map((r) => r.source))).join(' + ');
-    let status = LABELS[target] + ': ' + upcoming.length + ' partite caricate · ' + sources + '.';
+    let status = LABELS[target] + ': ' + upcoming.length + ' partite · '+history.length+' risultati storici · ' + sources + '.'; const issues=loaded.filter(r=>r.apiIssue).map(r=>LABELS[r.code]+': '+r.apiIssue);if(issues.length)status+=' · API: '+issues.join(' / ');if(!history.length)status+=' · SOLO CALENDARIO: analisi non disponibile.';
     if (failures.length) status += ' Non caricati: ' + failures.map((x) => LABELS[x.code] + ' (' + x.error + ')').join(', ') + '.';
     localStorage.setItem(STATUS_KEY, status);
   }
@@ -306,9 +308,9 @@
       const badge = card.querySelector('.decision-badge');
       const footer = card.querySelector('.match-footer span:first-child');
       const meta = card.querySelector('.match-meta span');
-      if (decision && decision.textContent.trim() === 'PASSA') decision.textContent = 'ANALISI';
-      if (badge && badge.textContent.trim() === 'SCARTATA') badge.textContent = 'DA VALUTARE';
-      if (footer && footer.textContent.trim() === 'Nessuna giocata') footer.textContent = 'Apri per vedere tutte le stime';
+      
+      
+      
       if (meta) meta.textContent = meta.textContent.replace(/^EL\s*·/, 'Europa League ·').replace(/^CL\s*·/, 'Champions League ·');
     });
   }
