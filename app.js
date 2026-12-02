@@ -112,7 +112,7 @@
 
   const state = initialState();
   let analyses = [];
-  let backtests = {};
+  let backtests = {}; let modelAudits = {};
   let recommendations = [];
   let deferredInstallPrompt = null;
 
@@ -178,7 +178,7 @@
     const total = cells.reduce((sum,c) => sum+c.p,0);
     return cells.map((c) => ({h:c.h,a:c.a,p:c.p/total}));
   }
-  function analyseMatches(upcoming, history) {
+  function analyseMatches(upcoming, history, variant="baseline") {
     const built = buildRollups(history);
     return upcoming.map((match) => {
       const home=built.rollups.get(match.homeTeam.id), away=built.rollups.get(match.awayTeam.id);
@@ -186,8 +186,12 @@
       const ad=away&&away.awayPlayed?(away.awayGa/away.awayPlayed)/built.leagueHome:away&&away.played?(away.ga/away.played)/built.leagueHome:1;
       const aa=away&&away.awayPlayed?(away.awayGf/away.awayPlayed)/built.leagueAway:away&&away.played?(away.gf/away.played)/built.leagueAway:1;
       const hd=home&&home.homePlayed?(home.homeGa/home.homePlayed)/built.leagueAway:home&&home.played?(home.ga/home.played)/built.leagueAway:1;
-      const lambdaHome=clamp(built.leagueHome*Math.sqrt(clamp(ha,.45,2.2)*clamp(ad,.45,2.2))*(.86+recentForm(home)*.28),.35,3.25);
-      const lambdaAway=clamp(built.leagueAway*Math.sqrt(clamp(aa,.45,2.2)*clamp(hd,.45,2.2))*(.86+recentForm(away)*.28),.28,3);
+      let lambdaHome=clamp(built.leagueHome*Math.sqrt(clamp(ha,.45,2.2)*clamp(ad,.45,2.2))*(.86+recentForm(home)*.28),.35,3.25);
+      let lambdaAway=clamp(built.leagueAway*Math.sqrt(clamp(aa,.45,2.2)*clamp(hd,.45,2.2))*(.86+recentForm(away)*.28),.28,3);
+      if(variant==="recent"){
+        const rec=recentStrength(match,history);
+        lambdaHome=rec.home;lambdaAway=rec.away;
+      }
       const matrix=scoreMatrix(lambdaHome,lambdaAway);
       const prob=(test)=>matrix.filter((c)=>test(c.h,c.a)).reduce((sum,c)=>sum+c.p,0);
       const p1=prob((h,a)=>h>a), px=prob((h,a)=>h===a), p2=prob((h,a)=>h<a);
@@ -208,6 +212,54 @@
       return { match,lambdaHome,lambdaAway,markets,sampleHome,sampleAway,reliability,projectedScore:exact[0]?exact[0].h+"–"+exact[0].a:"–" };
     });
   }
+  // Research model: exponentially weighted goal rates, venue split and prior smoothing.
+  // Parameters fixed before testing; no fitting on the holdout outcomes.
+  function recentStrength(match,history){
+    const t=Date.parse(match.utcDate),halfLife=100*86400000, rows=history.filter(m=>m.status==="FINISHED"&&m.homeScore!=null&&m.awayScore!=null&&Date.parse(m.utcDate)<t);
+    let lh=0,la=0,weight=0;
+    const teams=new Map();
+    function add(id,venue,gf,ga,w){
+      const team=teams.get(id)||{all:[0,0,0],home:[0,0,0],away:[0,0,0]};
+      for(const v of ["all",venue]){team[v][0]+=w*gf;team[v][1]+=w*ga;team[v][2]+=w;}
+      teams.set(id,team);
+    }
+    for(const m of rows){
+      const w=Math.exp(-Math.LN2*Math.max(0,t-Date.parse(m.utcDate))/halfLife),h=Number(m.homeScore),a=Number(m.awayScore);
+      lh+=w*h;la+=w*a;weight+=w;
+      add(m.homeTeam.id,"home",h,a,w);add(m.awayTeam.id,"away",a,h,w);
+    }
+    const H=(lh+8*1.48)/(weight+8),A=(la+8*1.17)/(weight+8),mean=(H+A)/2;
+    function strength(id,venue,index,leagueRate){
+      const team=teams.get(id);if(!team)return 1;
+      const all=(team.all[index]+6*mean)/(team.all[2]+6)/mean;
+      const r=team[venue];return clamp((r[index]+5*leagueRate*all)/(r[2]+5)/leagueRate,.45,2.3);
+    }
+    const home=match.homeTeam.id,away=match.awayTeam.id;
+    return {home:clamp(H*Math.sqrt(strength(home,"home",0,H)*strength(away,"away",1,H)),.3,3.7),
+      away:clamp(A*Math.sqrt(strength(away,"away",0,A)*strength(home,"home",1,A)),.25,3.5)};
+  }
+  function modelComparison(history){
+    const finished=history.filter(m=>m.status==="FINISHED"&&m.homeScore!=null&&m.awayScore!=null&&Number.isFinite(Date.parse(m.utcDate))).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate));
+    let n=0,oldLoss=0,newLoss=0,oldHits=0,newHits=0;
+    const start=Math.max(40,Math.floor(finished.length*.65));
+    for(let i=start;i<finished.length;i++){
+      const m=finished[i],past=finished.slice(0,i).filter(x=>dayKey(x.utcDate)<dayKey(m.utcDate));
+      const a=analyseMatches([m],past,"baseline")[0],b=analyseMatches([m],past,"recent")[0];
+      if(!a||!b||a.sampleHome<5||a.sampleAway<5)continue;
+      const actual=Number(m.homeScore)>Number(m.awayScore)?0:Number(m.homeScore)===Number(m.awayScore)?1:2;
+      const probs=x=>["1","X","2"].map(k=>x.markets.find(z=>z.key===k).probability);
+      const loss=p=>p.reduce((sum,v,j)=>sum+(v-(j===actual?1:0))**2,0);
+      const hit=p=>p.indexOf(Math.max(...p))===actual?1:0;
+      const pa=probs(a),pb=probs(b);oldLoss+=loss(pa);newLoss+=loss(pb);oldHits+=hit(pa);newHits+=hit(pb);n++;
+    }
+    return {n,baseline:n?oldLoss/n:null,recent:n?newLoss/n:null,baselineHits:n?oldHits/n:null,recentHits:n?newHits/n:null};
+  }
+  function renderModelAudit(){
+    const node=$("modelAudit");if(!node)return;
+    const rows=Object.entries(modelAudits);
+    if(!rows.length){node.innerHTML='<p class="analysis-note">Nessuno storico reale disponibile per il confronto.</p>';return;}
+    node.innerHTML='<div class="analysis-note">Confronto 1X2 sulle ultime partite dello storico, in ordine cronologico: ogni previsione usa solo gare di giorni precedenti. Brier multicategoria 0–2 (più basso = migliore); accuratezza = esito più probabile corretto. Non è un test di profitto.</div><div style="overflow:auto"><table style="width:100%;text-align:left;border-spacing:8px"><thead><tr><th>Campionato</th><th>Test</th><th>Brier base</th><th>Brier recente</th><th>Esiti base</th><th>Esiti recente</th></tr></thead><tbody>'+rows.map(([code,r])=>'<tr><td>'+esc(leagueName(code))+'</td><td>'+r.n+'</td><td>'+(r.n>=30?r.baseline.toFixed(3):"—")+'</td><td>'+(r.n>=30?r.recent.toFixed(3):"—")+'</td><td>'+(r.n>=30?pct(r.baselineHits):"—")+'</td><td>'+(r.n>=30?pct(r.recentHits):"—")+'</td></tr>').join("")+'</tbody></table></div><p class="analysis-note">Meno di 30 test: campione insufficiente. Mancano quote storiche pre-partita per verificare il rendimento. Il nuovo modello resta sperimentale; non sostituisce automaticamente il modello base.</p>';
+  }
   function marketWon(key,home,away) {
     const total=home+away;
     if(key==="1")return home>away;if(key==="X")return home===away;if(key==="2")return home<away;
@@ -222,7 +274,7 @@
     const finished=history.filter((m)=>m.status==="FINISHED"&&m.homeScore!=null&&m.awayScore!=null).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate));
     const totals=new Map(), start=Math.min(60,Math.max(20,Math.floor(finished.length*.25)));
     for(let i=start;i<finished.length;i++){
-      const match=finished[i], analysis=analyseMatches([match],finished.slice(0,i))[0];
+      const match=finished[i], analysis=analyseMatches([match],finished.slice(0,i).filter(x=>dayKey(x.utcDate)<dayKey(match.utcDate)))[0];
       if(!analysis||analysis.sampleHome<3||analysis.sampleAway<3)continue;
       analysis.markets.forEach((market)=>{
         const row=totals.get(market.key)||{samples:0,predicted:0,wins:0};
@@ -262,7 +314,7 @@
     const fixtures=visibleFixtures(state.upcoming);const codes=Array.from(new Set(fixtures.map((m)=>m.competitionCode||state.loadedCompetition)));analyses=[];
     codes.forEach((code)=>{analyses=analyses.concat(analyseMatches(fixtures.filter((m)=>(m.competitionCode||state.loadedCompetition)===code),state.history.filter((m)=>(m.competitionCode||state.loadedCompetition)===code)));});
     analyses.sort((a,b)=>Date.parse(a.match.utcDate)-Date.parse(b.match.utcDate));
-    if(rebuild||!Object.keys(backtests).length)backtests=aggregateBacktests();
+    if(rebuild||!Object.keys(backtests).length){backtests=aggregateBacktests();modelAudits={};if(!state.isDemo){for(const code of new Set(state.history.map(m=>m.competitionCode||state.loadedCompetition))){modelAudits[code]=modelComparison(state.history.filter(m=>(m.competitionCode||state.loadedCompetition)===code));}}}
     recommendations=analyses.map((analysis)=>analysis.markets.map((market)=>{const odd=Number(state.odds[quoteKey(analysis.match.id,market.key)]||0);return{analysis,market,odd,evaluation:evaluateMarket(analysis,market,odd,backtests[market.key])};})
       .sort((a,b)=>Number(b.evaluation.prudent)-Number(a.evaluation.prudent)||Number(b.evaluation.estimate)-Number(a.evaluation.estimate)||Number(b.evaluation.watch)-Number(a.evaluation.watch)||b.evaluation.score-a.evaluation.score)[0]).filter(Boolean);
     if(!state.selected||!analyses.some((a)=>a.match.id===state.selected))state.selected=analyses[0]?analyses[0].match.id:null;
@@ -297,6 +349,8 @@
   function renderAnalysis(){
     const analysis=analyses.find((row)=>row.match.id===state.selected);
     if(!analysis){$("analysisPanel").innerHTML="";return;}
+    const recent=analyseMatches([analysis.match],state.history.filter(m=>m.competitionCode===analysis.match.competitionCode&&dayKey(m.utcDate)<dayKey(Date.now())),"recent")[0];
+    const validRecent=recent&&recent.sampleHome>=5&&recent.sampleAway>=5;
     const rows=analysis.markets.map((market)=>{
       const key=quoteKey(analysis.match.id,market.key),odd=Number(state.odds[key]||0),meta=state.oddsMeta[key];
       const ev=evaluateMarket(analysis,market,odd,backtests[market.key]);
@@ -304,7 +358,8 @@
       const valueClass=odd>1&&ev.value>=.025?"green":odd>1?"red":"";
       return '<div class="market-row"><div class="market-name"><strong>'+esc(market.label)+'</strong><small>'+esc(market.group)+'</small></div><div class="market-cell"><span>Prob. prudente</span><strong>'+pct(ev.conservativeProbability)+'</strong></div><label class="odds-field"><input data-odd="'+esc(key)+'" inputmode="decimal" type="number" min="1.01" step=".01" value="'+(odd>=1.01?odd.toFixed(2):"")+'" placeholder="quota"><small title="'+esc(meta?meta.source:"")+'">'+esc(meta?meta.source:"Quota reale")+'</small></label><div class="market-cell value-cell"><span>Margine</span><strong class="'+valueClass+'">'+(odd>1?(ev.value>=0?"+":"")+Math.round(ev.value*100)+"%":"–")+'</strong></div><button class="add-market '+(inSlip?"added":"")+'" data-add="'+esc(analysis.match.id+"|"+market.key)+'">'+(inSlip?"Aggiunta":"Aggiungi")+'</button></div>';
     }).join("");
-    $("analysisPanel").innerHTML='<div class="analysis-head"><div><p class="eyebrow">ANALISI DETTAGLIATA</p><h2>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+' <span>vs</span> '+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</h2><p>'+esc(dateLabel(analysis.match.utcDate))+'</p></div><div class="score-model"><span>Risultato modale</span><strong>'+esc(analysis.projectedScore)+'</strong></div></div><div class="model-grid"><div><span>Gol attesi casa</span><strong>'+dec(analysis.lambdaHome)+'</strong></div><div><span>Gol attesi ospite</span><strong>'+dec(analysis.lambdaAway)+'</strong></div><div><span>Affidabilità dati</span><strong>'+Math.round(analysis.reliability)+'%</strong></div><div><span>Campione squadre</span><strong>'+analysis.sampleHome+'+'+analysis.sampleAway+'</strong></div></div><div class="market-list">'+rows+'</div><p class="analysis-note"><strong>Filtro:</strong> probabilità Poisson corretta con affidabilità, backtest progressivo e quota reale. Senza almeno 40 casi storici ben calibrati il mercato non viene qualificato.</p>';
+    const comparison=validRecent?'<div class="analysis-note"><strong>Modello recente (sperimentale):</strong> '+["1","X","2"].map(k=>k+": "+pct(recent.markets.find(m=>m.key===k).probability)).join(" · ")+' · Gol attesi: '+dec(recent.lambdaHome)+' / '+dec(recent.lambdaAway)+'. Il confronto storico è nella sezione verifica modelli.</div>':'<p class="analysis-note">Modello recente: storico squadra insufficiente.</p>';
+    $("analysisPanel").innerHTML='<div class="analysis-head"><div><p class="eyebrow">ANALISI DETTAGLIATA</p><h2>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+' <span>vs</span> '+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</h2><p>'+esc(dateLabel(analysis.match.utcDate))+'</p></div><div class="score-model"><span>Risultato modale</span><strong>'+esc(analysis.projectedScore)+'</strong></div></div><div class="model-grid"><div><span>Gol attesi casa</span><strong>'+dec(analysis.lambdaHome)+'</strong></div><div><span>Gol attesi ospite</span><strong>'+dec(analysis.lambdaAway)+'</strong></div><div><span>Affidabilità dati</span><strong>'+Math.round(analysis.reliability)+'%</strong></div><div><span>Campione squadre</span><strong>'+analysis.sampleHome+'+'+analysis.sampleAway+'</strong></div></div><div class="market-list">'+rows+'</div>'+comparison+'<p class="analysis-note"><strong>Filtro:</strong> probabilità Poisson corretta con affidabilità, backtest progressivo e quota reale. Senza almeno 40 casi storici ben calibrati il mercato non viene qualificato.</p>';
   }
   function stakeCap(){
     return state.strict?Math.max(.5,Math.min(MAX_STAKE,Math.floor((state.bankroll*.02)*2)/2)):MAX_STAKE;
@@ -367,7 +422,7 @@
     $("syncBtn").disabled=state.syncing;$("syncBtn").textContent=state.syncing?"Aggiornamento…":"Salva e aggiorna";
     $("syncOddsBtn").disabled=state.oddsLoading;$("syncOddsBtn").textContent=state.oddsLoading?"Scarico…":"Scarica quote";
   }
-  function renderAll(rebuild){refreshDerived(Boolean(rebuild));renderLeagueNav();renderStatus();renderSummary();renderAnalysis();renderGenerated();renderSlip();renderArchive();renderSettings();}
+  function renderAll(rebuild){refreshDerived(Boolean(rebuild));renderLeagueNav();renderStatus();renderSummary();renderAnalysis();renderGenerated();renderSlip();renderArchive();renderSettings();renderModelAudit();}
   function showView(view){
     state.view=view;document.querySelectorAll(".view").forEach((section)=>section.classList.remove("active"));
     if($("view-"+view))$("view-"+view).classList.add("active");
