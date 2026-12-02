@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#07120f">
-  <meta name="description" content="Football Bet Analyzer V17.2 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
-  <title>Football Bet Analyzer V17.2</title>
+  <meta name="description" content="Football Bet Analyzer V17.3 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
+  <title>Football Bet Analyzer V17.3</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -15,7 +15,7 @@
   <noscript>Per usare Football Bet Analyzer devi attivare JavaScript.</noscript>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V17.2</small></span></a>
+      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V17.3</small></span></a>
       <div class="top-actions"><button id="installBtn" class="ghost compact">Installa</button><button id="updateBtn" class="ghost compact">Aggiorna app</button></div>
     </header>
 
@@ -38,7 +38,7 @@
     <main>
       <section id="view-analysis" class="view active">
         <div class="page-head"><div><p class="eyebrow">CALENDARIO · ORA ITALIANA</p><h1>Partite da analizzare</h1></div><div class="count-badge"><strong id="matchCount">0</strong><span>partite</span></div></div>
-        <div class="panel" style="margin-bottom:12px"><label for="dateFilter">Periodo del calendario<select id="dateFilter"><option value="today">Oggi</option><option value="tomorrow">Domani</option><option value="7" selected>Prossimi 7 giorni (oggi incluso)</option><option value="all">Prossimi 14 giorni</option></select></label><button id="refreshPublic" type="button" class="secondary">↻ Aggiorna calendario e risultati</button><p><a class="secondary" href="./verifica-fonti.html">Verifica fonte Sisal e test storico</a></p><p id="referenceQuoteStatus" class="analysis-note" aria-live="polite"></p><p id="todayCount" class="analysis-note" aria-live="polite"></p></div><div id="summaryCards" class="summary-grid"></div>
+        <div class="panel" style="margin-bottom:12px"><label for="dateFilter">Periodo del calendario<select id="dateFilter"><option value="today">Oggi</option><option value="tomorrow">Domani</option><option value="7" selected>Prossimi 7 giorni (oggi incluso)</option><option value="all">Prossimi 14 giorni</option></select></label><button id="refreshPublic" type="button" class="secondary">↻ Aggiorna calendario e risultati</button><div style="margin-top:12px"><strong>Quote Sisal · riferimento PDF</strong><p id="sisalStatus" class="analysis-note" aria-live="polite"></p><button id="sisalRefresh" type="button" class="secondary">Aggiorna fonte Sisal</button><label style="display:block;margin:10px 0">Importa PDF locale (solo se accesso automatico non disponibile)<input id="sisalInput" type="file" accept=".pdf,application/pdf"></label><p id="sisalMessage" class="analysis-note" role="status"></p><a class="secondary" href="./verifica-fonti.html?v=173">Verifica fonte e test storico</a></div><p id="referenceQuoteStatus" class="analysis-note" aria-live="polite"></p><p id="todayCount" class="analysis-note" aria-live="polite"></p></div><div id="summaryCards" class="summary-grid"></div>
         <div id="matchGrid" class="match-grid"></div>
         <section id="analysisPanel" class="panel analysis-panel"></section><section class="panel" style="margin-top:16px"><h2>Verifica dei modelli statistici</h2><p>Modello originale e modello sperimentale con peso maggiore alle gare recenti e correzione casa/trasferta.</p><div id="modelAudit"></div></section>
       </section>
@@ -95,6 +95,7 @@
       <button data-view="settings"><span>⚙</span>Impostazioni</button>
     </nav>
   </div>
-  <script src="./app.js?v=172" defer></script>
+  <script src="./sisal-reference.js?v=173" defer></script>
+  <script src="./app.js?v=173" defer></script>
   </body>
 </html>
