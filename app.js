@@ -117,6 +117,7 @@
   function selectDomesticData(code){
     const snapshot=readJson(STORAGE.snapshot,null);
     const cache=readJson(STORAGE.leagueCache,{});
+    if(snapshot&&snapshot.isDemo===false&&LEAGUES[snapshot.loadedCompetition]&&Array.isArray(snapshot.upcoming)&&Array.isArray(snapshot.history)&&snapshot.upcoming.concat(snapshot.history).every(m=>snapshot.loadedCompetition==="ALL"?LEAGUE_CODES.includes(m.competitionCode):m.competitionCode===snapshot.loadedCompetition)){cache[snapshot.loadedCompetition]=snapshot;writeJson(STORAGE.leagueCache,cache);}
     const domestic=(r)=>r&&r.isDemo===false&&Array.isArray(r.upcoming)&&Array.isArray(r.history)&&r.loadedCompetition===code&&r.upcoming.concat(r.history).every(m=>code==="ALL"?LEAGUE_CODES.includes(m.competitionCode):m.competitionCode===code);
     const row=domestic(cache[code])?cache[code]:domestic(snapshot)?snapshot:null;
     state.loadedCompetition=code;state.upcoming=row?row.upcoming.filter(m=>Date.parse(m.utcDate)>Date.now()):[];state.history=row?row.history:[];
@@ -584,7 +585,7 @@
     }catch{setMessage("Modalità offline non disponibile; l’app online continua a funzionare.","error");}
   }
 
-  bindEvents();const special=localStorage.getItem("football-v16-special-competition");if(!special&&!state.isDemo)selectDomesticData(state.competition);else renderAll(true);
-  if(!state.isDemo&&state.updatedAt)setMessage("Ultimo aggiornamento: "+dateLabel(state.updatedAt)+". Scegli il campionato per scaricare dati nuovi.");
+  bindEvents();const special=localStorage.getItem("football-v16-special-competition");if(!special)selectDomesticData(state.competition);else renderAll(true);
+  if(!state.isDemo&&state.updatedAt)setMessage("Ultimo aggiornamento: "+dateLabel(state.updatedAt)+". Scegli il campionato per scaricare dati nuovi.");else if(!special)setMessage(state.token?"Chiave presente. Scegli un campionato per caricare i dati reali.":"Chiave non salvata in questo browser. Inseriscila una sola volta nelle Impostazioni.");
   registerServiceWorker();
 })();
