@@ -17,7 +17,8 @@
     PD: { name: "LaLiga" }, FL1: { name: "Ligue 1" }
   };
   const LEAGUE_CODES = ["SA", "PL", "PD", "FL1"];
-  const dayKey = value => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
+  const romeDayFormatter = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit",day:"2-digit"});
+  const dayKey = value => romeDayFormatter.format(new Date(value));
   const dayPlus = (day,n) => new Date(Date.parse(day+"T12:00:00Z")+n*86400000).toISOString().slice(0,10);
   function futureFixtures(rows,days=14,now=Date.now()){
     const end=dayPlus(dayKey(now),days-1);
@@ -349,7 +350,7 @@
   function renderAnalysis(){
     const analysis=analyses.find((row)=>row.match.id===state.selected);
     if(!analysis){$("analysisPanel").innerHTML="";return;}
-    const recent=analyseMatches([analysis.match],state.history.filter(m=>m.competitionCode===analysis.match.competitionCode&&dayKey(m.utcDate)<dayKey(Date.now())),"recent")[0];
+    const recent=analyseMatches([analysis.match],state.history.filter(m=>m.competitionCode===analysis.match.competitionCode&&Number.isFinite(Date.parse(m.utcDate))&&Date.parse(m.utcDate)<Date.now()),"recent")[0];
     const validRecent=recent&&recent.sampleHome>=5&&recent.sampleAway>=5;
     const rows=analysis.markets.map((market)=>{
       const key=quoteKey(analysis.match.id,market.key),odd=Number(state.odds[key]||0),meta=state.oddsMeta[key];
