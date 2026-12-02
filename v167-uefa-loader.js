@@ -248,6 +248,11 @@
     if (!upcoming.length) throw new Error('nessuna partita disponibile');
 
     const old = readJson(SNAPSHOT_KEY, null);
+    if(old && old.isDemo===false && ['ALL','SA','PL','PD','FL1'].includes(old.loadedCompetition) && Array.isArray(old.upcoming) && Array.isArray(old.history) && old.upcoming.concat(old.history).every(m=>['SA','PL','PD','FL1'].includes(m.competitionCode))){
+      const cache=readJson('football-analyzer-league-cache-v1',{});
+      cache[old.loadedCompetition]=old;
+      try{localStorage.setItem('football-analyzer-league-cache-v1',JSON.stringify(cache));}catch(_){}
+    }
     let history = loaded.flatMap((r) => r.history || []);
     const codes = new Set(upcoming.map((m) => m.competitionCode));
     if (old && Array.isArray(old.history)) {
@@ -272,7 +277,7 @@
     const tokenField = document.getElementById('footballToken');
     const draft = tokenField && tokenField.value.trim();
     if (draft) localStorage.setItem(TOKEN_KEY, draft);
-    const token = draft || localStorage.getItem(TOKEN_KEY) || '';
+    const token = draft || localStorage.getItem(TOKEN_KEY) || readJson('seriea_bet_v1',{}).token || '';
     const codes = target === 'UEFA' ? ['CL','EL'] : [target];
     const loaded = [], failures = [];
     setMessage('Aggiorno ' + LABELS[target] + '…', false);
@@ -298,10 +303,10 @@
       const b = document.querySelector('#leagueNav button[data-euro-league="' + special + '"]');
       if (b) b.classList.add('active','special-active');
       const mode = document.getElementById('dataMode');
-      if (mode) mode.textContent = LABELS[special].toUpperCase() + ' · AGGIORNATO';
+      if (mode) {const snapshot=readJson(SNAPSHOT_KEY,null);mode.textContent = LABELS[special].toUpperCase() + (snapshot && snapshot.history && snapshot.history.length ? ' · DATI CARICATI' : ' · SOLO CALENDARIO');}
     }
     const status = localStorage.getItem(STATUS_KEY);
-    if (status) { localStorage.removeItem(STATUS_KEY); setTimeout(() => setMessage(status, false), 180); }
+    if (status) { localStorage.removeItem(STATUS_KEY); setTimeout(() => {if(localStorage.getItem(SPECIAL_KEY)===special)setMessage(status, false);}, 180); }
   }
 
   function patchLabels() {
@@ -324,7 +329,9 @@
     if (!special && !(syncBtn && ['UEFA','CL','EL'].includes(current))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    sync(special ? special.dataset.euroLeague : current);
+    const buttons=[...document.querySelectorAll('#leagueNav button')];if(buttons.some(b=>b.disabled))return;
+    buttons.forEach(b=>b.disabled=true);
+    sync(special ? special.dataset.euroLeague : current).catch(e=>setMessage(e.message||'Errore aggiornamento',true)).finally(()=>buttons.forEach(b=>b.disabled=false));
   }, true);
 
   addEventListener('load', () => {
