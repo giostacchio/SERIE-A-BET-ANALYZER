@@ -137,7 +137,7 @@
     const domestic=(r)=>r&&r.isDemo===false&&Array.isArray(r.upcoming)&&Array.isArray(r.history)&&r.loadedCompetition===code&&r.upcoming.concat(r.history).every(m=>groupCodes(code).includes(m.competitionCode));
     const row=domestic(cache[code])?cache[code]:domestic(snapshot)?snapshot:null;
     state.loadedCompetition=code;state.upcoming=row?futureFixtures(row.upcoming,14):[];state.history=row?row.history:[];
-    state.updatedAt=row?row.updatedAt:"";state.isDemo=false;state.selected=null;renderAll(true);
+    state.updatedAt=row?row.updatedAt:"";state.loadIssue="";state.isDemo=false;state.selected=null;renderAll(true);
   }
   function savedToken(){return (localStorage.getItem(STORAGE.token)||readJson("seriea_bet_v1",{}).token||"").trim();}
   function refreshToken(){const draft=$("footballToken").value.trim();state.token=draft||savedToken();if(state.token)localStorage.setItem(STORAGE.token,state.token);return state.token;}
@@ -328,7 +328,7 @@
   }
   function renderStatus(){
     $("dataMode").textContent=state.isDemo?"DATI DIMOSTRATIVI":leagueName(state.loadedCompetition).toUpperCase()+(state.updatedAt?" · DATI DEL "+dateLabel(state.updatedAt):" · DATI NON CARICATI");
-    $("dataDot").className="data-dot"+(state.isDemo?" demo":"");
+    $("dataDot").className="data-dot"+(state.loadIssue?" error":state.isDemo?" demo":"");if(state.loadIssue)$("dataMode").textContent=leagueName(state.loadedCompetition).toUpperCase()+" · "+state.loadIssue.toUpperCase();
   }
   function renderSummary(){
     const prudent=recommendations.filter((item)=>item.evaluation.prudent).length;
@@ -336,8 +336,8 @@
     const sample=state.history.filter((m)=>m.status==="FINISHED").length;
     const summary=[["Partite",analyses.length,""],["Risultati studiati",sample,""],["Con quota reale",withOdds,withOdds?"amber":""],["Singole idonee",prudent,prudent?"green":"red"]];
     $("summaryCards").innerHTML=summary.map((item)=>'<div class="summary-card"><span>'+item[0]+'</span><strong class="'+item[2]+'">'+item[1]+'</strong></div>').join("");
-    $("matchCount").textContent=String(analyses.length);const todayCount=$("todayCount");if(todayCount)todayCount.textContent=futureFixtures(state.upcoming,1).length+" gare di oggi ancora da iniziare · ora italiana";
-    if(!analyses.length){$("matchGrid").innerHTML='<div class="empty-state">Nessuna gara nel periodo selezionato. Cambia periodo o aggiorna i dati.</div>';return;}
+    $("matchCount").textContent=String(analyses.length);const todayCount=$("todayCount");if(todayCount)todayCount.textContent=state.loadIssue?state.loadIssue+" · numero gare non garantito":!state.updatedAt?"Calendario non ancora caricato":futureFixtures(state.upcoming,1).length+" gare di oggi ancora da iniziare · ora italiana";
+    if(!analyses.length){$("matchGrid").innerHTML='<div class="empty-state">'+esc(state.loadIssue?"Dati non disponibili o incompleti: non equivale a zero partite.":!state.updatedAt?"Calendario non ancora caricato.":"Nessuna gara nel periodo selezionato. Cambia periodo o aggiorna i dati.")+'</div>';return;}
     $("matchGrid").innerHTML=analyses.map((analysis)=>{
       const item=recommendations.find((row)=>row.analysis.match.id===analysis.match.id),ev=item&&item.evaluation;
       const missingHistory=state.isDemo||analysis.sampleHome<5||analysis.sampleAway<5;
@@ -490,36 +490,58 @@
     const team=t=>({id:Number(t.team.id),name:t.team.displayName||t.team.name||t.team.shortDisplayName,shortName:t.team.shortDisplayName||t.team.displayName||t.team.name});
     return {id:"espn-"+code+"-"+event.id,utcDate:date,matchday:0,status:done?"FINISHED":"TIMED",competitionCode:code,homeTeam:team(h),awayTeam:team(a),homeScore:done?Number(h.score):null,awayScore:done?Number(a.score):null,source:"ESPN"};
   }
-  async function fetchPublicLeague(code){
-    const now=Date.now(),today=dayKey(now),end=dayPlus(today,13),start=dayPlus(today,-365),slug=PUBLIC_LEAGUES[code];
+  // ESPN rejects YYYYMMDD-YYYYMMDD since September 2026.
+  // Request one month for the calendar, one calendar year for results.
+  // If a month fails, retry the relevant days individually.
+  async function fetchPublicLeague(code,now=Date.now()){
+    const today=dayKey(now),end=dayPlus(today,13),start=dayPlus(today,-365),slug=PUBLIC_LEAGUES[code];
     if(!slug)throw Error("Competizione non supportata");
-    const range=(a,b)=>a.replaceAll("-","")+"-"+b.replaceAll("-","");
     const base="https://site.api.espn.com/apis/site/v2/sports/soccer/"+slug+"/scoreboard?limit=1000&dates=";
-    const intervals=[[start,dayPlus(today,-181)],[dayPlus(today,-180),dayPlus(today,-1)],[today,end]];
-    const pieces=await Promise.all(intervals.map(async ([a,b])=>{
-      const data=await fetchJson(base+range(a,b),{Accept:"application/json"});
+    const days=Array.from({length:14},(_,i)=>dayPlus(today,i));
+    const months=[...new Set(days.map(d=>d.slice(0,7)))];
+    const years=[...new Set([start.slice(0,4),today.slice(0,4)])];
+    const warnings=[], calendar=[],historical=[];
+    async function read(key){
+      const data=await fetchJson(base+key,{Accept:"application/json"});
       if(!Array.isArray(data.events))throw Error("Risposta ESPN non valida");
       return data.events;
-    }));
+    }
+    const histTask=Promise.allSettled(years.map(read));
+    let calendarOK=0;
+    for(const month of months){
+      try{calendar.push(...await read(month.replaceAll("-","")));calendarOK+=days.filter(d=>d.startsWith(month)).length;}
+      catch(e){
+        const needed=days.filter(d=>d.startsWith(month));
+        for(let i=0;i<needed.length;i+=3){
+          const chunk=needed.slice(i,i+3);
+          const parts=await Promise.allSettled(chunk.map(d=>read(d.replaceAll("-",""))));
+          parts.forEach((p,j)=>{if(p.status==="fulfilled"){calendar.push(...p.value);calendarOK++;}else warnings.push("Calendario "+chunk[j]+": "+(p.reason?.message||"errore"));});
+        }
+      }
+    }
+    const hist=await histTask;
+    hist.forEach((p,i)=>{if(p.status==="fulfilled")historical.push(...p.value);else warnings.push("Storico "+years[i]+": "+(p.reason?.message||"errore"));});
+    if(!calendarOK&&!hist.some(p=>p.status==="fulfilled"))throw Error(warnings[0]||"ESPN non disponibile");
     const rows=new Map();
-    for(const event of pieces.flat()){const m=normalisePublicMatch(event,code);if(m)rows.set(m.id,m);}
+    for(const event of historical.concat(calendar)){const m=normalisePublicMatch(event,code);if(m)rows.set(m.id,m);}
     const all=[...rows.values()];
-    return {upcoming:futureFixtures(all,14),history:all.filter(m=>m.status==="FINISHED"&&Date.parse(m.utcDate)<now).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate)).slice(-260),source:"ESPN"};
+    return {upcoming:futureFixtures(all,14,now),history:all.filter(m=>m.status==="FINISHED"&&Date.parse(m.utcDate)<now&&dayKey(m.utcDate)>=start).sort((a,b)=>Date.parse(a.utcDate)-Date.parse(b.utcDate)).slice(-260),source:"ESPN",warnings,calendarOK};
   }
   async function syncData(){
     if(state.syncing)return;
     refreshToken();
     state.syncing=true;renderSettings();document.querySelectorAll("#leagueNav button").forEach(b=>b.disabled=true);
-    const target=state.competition,codes=groupCodes(target);
+    const target=state.competition,codes=groupCodes(target);state.loadIssue="";
     const season=new Date().getMonth()>=6?new Date().getFullYear():new Date().getFullYear()-1,loaded=[],failures=[];
     try{
       for(let i=0;i<codes.length;i++){
         setMessage("Aggiorno "+leagueName(codes[i])+" ("+(i+1)+"/"+codes.length+")…");
         try{
           let data;try{data=await fetchPublicLeague(codes[i]);}catch(e){if(!state.token||codes[i]==="EL")throw e;data=await fetchLeague(codes[i],season);data.source="football-data.org";}const row=Object.assign({code:codes[i]},data);
+          if(row.warnings?.length)failures.push(leagueName(row.code)+": "+row.warnings.slice(0,2).join("; ")+(row.warnings.length>2?" (+"+(row.warnings.length-2)+")":""));
           loaded.push(row);
           const cache=readJson(STORAGE.leagueCache,{});
-          cache[row.code]={upcoming:row.upcoming,history:row.history,loadedCompetition:row.code,updatedAt:new Date().toISOString(),isDemo:false};
+          if(!row.warnings?.length)cache[row.code]={upcoming:row.upcoming,history:row.history,loadedCompetition:row.code,updatedAt:new Date().toISOString(),isDemo:false};
           writeJson(STORAGE.leagueCache,cache);
         }catch(error){failures.push(leagueName(codes[i])+": "+(error.message||"errore"));}
         if(i<codes.length-1)await wait(900);
@@ -529,10 +551,10 @@
       if(!loaded.length)throw new Error(failures.join(" · ")||"nessun campionato disponibile");
       state.upcoming=upcoming;state.history=history;state.loadedCompetition=target;state.updatedAt=new Date().toISOString();state.isDemo=false;state.selected=upcoming[0]?.id||null;
       state.slip=state.slip.filter((pick)=>upcoming.some((match)=>match.id===pick.matchId));
-      const settled=settleFromResults(history);if(!failures.length)persistSnapshot();renderAll(true);showView("analysis");
+      const settled=settleFromResults(history);state.loadIssue=failures.length?"Dati parziali":"";if(!failures.length)persistSnapshot();renderAll(true);showView("analysis");
       setMessage(leagueName(state.loadedCompetition)+": "+upcoming.length+" gare nei prossimi 14 giorni e "+history.length+" risultati · "+[...new Set(loaded.map(r=>r.source))].join(" / ")+"."+(failures.length?" Dati parziali · non caricati: "+failures.join(" · "):"")+(settled?" "+settled+" giocate chiuse automaticamente.":""),failures.length?"error":undefined);
       
-    }catch(error){setMessage("Aggiornamento non riuscito: "+(error&&error.message||"errore sconosciuto")+".","error");}
+    }catch(error){state.loadIssue="Aggiornamento fallito";renderStatus();renderSummary();setMessage("Aggiornamento non riuscito: "+(error&&error.message||"errore sconosciuto")+".","error");}
     finally{state.syncing=false;renderSettings();document.querySelectorAll("#leagueNav button").forEach(b=>b.disabled=false);}
   }
 
