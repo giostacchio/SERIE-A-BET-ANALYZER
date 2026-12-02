@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#07120f">
-  <meta name="description" content="Football Bet Analyzer V16.8 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
-  <title>Football Bet Analyzer V16.8</title>
+  <meta name="description" content="Football Bet Analyzer V16.9 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
+  <title>Football Bet Analyzer V16.9</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -15,7 +15,7 @@
   <noscript>Per usare Football Bet Analyzer devi attivare JavaScript.</noscript>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V16.8</small></span></a>
+      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V16.9</small></span></a>
       <div class="top-actions"><button id="installBtn" class="ghost compact">Installa</button><button id="updateBtn" class="ghost compact">Aggiorna app</button></div>
     </header>
 
@@ -37,10 +37,10 @@
 
     <main>
       <section id="view-analysis" class="view active">
-        <div class="page-head"><div><p class="eyebrow">TUTTE LE PARTITE · PROSSIMO TURNO</p><h1>Partite da analizzare</h1></div><div class="count-badge"><strong id="matchCount">0</strong><span>partite</span></div></div>
-        <div id="summaryCards" class="summary-grid"></div>
+        <div class="page-head"><div><p class="eyebrow">CALENDARIO · ORA ITALIANA</p><h1>Partite da analizzare</h1></div><div class="count-badge"><strong id="matchCount">0</strong><span>partite</span></div></div>
+        <div class="panel" style="margin-bottom:12px"><label for="dateFilter">Periodo del calendario<select id="dateFilter"><option value="today">Oggi</option><option value="tomorrow">Domani</option><option value="7" selected>Prossimi 7 giorni (oggi incluso)</option><option value="all">Prossimi 14 giorni</option></select></label><p id="todayCount" class="analysis-note" aria-live="polite"></p></div><div id="summaryCards" class="summary-grid"></div>
         <div id="matchGrid" class="match-grid"></div>
-        <section id="analysisPanel" class="panel analysis-panel"></section>
+        <section id="analysisPanel" class="panel analysis-panel"></section><section class="panel" style="margin-top:16px"><h2>Verifica dei modelli statistici</h2><p>Modello originale e modello sperimentale con peso maggiore alle gare recenti e correzione casa/trasferta.</p><div id="modelAudit"></div></section>
       </section>
 
       <section id="view-slip" class="view">
@@ -102,8 +102,8 @@
       <button data-view="settings"><span>⚙</span>Impostazioni</button>
     </nav>
   </div>
-  <script src="./app.js?v=168" defer></script>
-  <script src="./v167-uefa-loader.js?v=168" defer></script>
-  <script src="./v166-stable.js?v=168" defer></script>
+  <script src="./app.js?v=169" defer></script>
+  <script src="./v167-uefa-loader.js?v=169" defer></script>
+  <script src="./v166-stable.js?v=169" defer></script>
 </body>
 </html>
