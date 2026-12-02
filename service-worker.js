@@ -1,6 +1,6 @@
-const CACHE = "football-analyzer-v16-7-20260920a";
+const CACHE = "football-analyzer-v16-8-20261202";
 const CORE = [
-  "./", "./index.html", "./styles.css", "./app.js", "./v167-uefa-loader.js", "./v166-stable.js", "./manifest.webmanifest",
+  "./", "./index.html", "./styles.css", "./app.js?v=168", "./v167-uefa-loader.js?v=168", "./v166-stable.js?v=168", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png",
   "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.ico"
 ];
@@ -16,7 +16,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("football-analyzer-") && key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -25,11 +25,11 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
 
   // V16.6: network-first for all app assets to avoid mixing old and new hotfix files.
   event.respondWith(
-    fetch(request)
+    fetch(request, {cache:"no-store"})
       .then((response) => {
         if (response && response.ok) {
           const copy = response.clone();
