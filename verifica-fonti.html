@@ -1,0 +1,109 @@
+<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Football · Verifica fonti</title><style>body{background:#07120f;color:#edf8f3;font:16px system-ui;margin:0}main{max-width:950px;margin:auto;padding:20px}a{color:#7ee0a9}section{border:1px solid #24463b;border-radius:16px;background:#102019;padding:18px;margin:16px 0}button,input{font:inherit;color:inherit}button{background:#20583c;border:1px solid #4f986e;border-radius:9px;padding:12px;cursor:pointer;margin:8px 0}button:disabled{opacity:.5}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px 6px;border-bottom:1px solid #294139;text-align:left}th{font-size:12px;color:#a6c5b7}p{line-height:1.55}.good{color:#9eeab6}.warn{color:#ffcb83}small{color:#aac6b9}.scroll{overflow:auto}h1{font-size:29px}h2{font-size:20px}</style><main><a href="./">← Football Analyzer</a><h1>Verifica fonti e probabilità</h1><p>Modulo indipendente, senza token. Non modifica archivio, pronostici, quote della schedina o budget.</p><section><h2>Controllo PDF Sisal</h2><p>Prova automaticamente l’accesso diretto all’apertura. Se il sito blocca la lettura dal browser, il PDF locale resta un'alternativa.</p><button id="refresh">Verifica fonte automaticamente</button><p><label>PDF locale (alternativa) <input type="file" id="upload" accept="application/pdf,.pdf"></label></p><p id="status" role="status" aria-live="polite"></p><p id="fresh"></p><p id="metrics"></p><div class="scroll"><table><thead><tr><th>Campionato</th><th>Righe</th><th>Terne complete</th><th>Margine implicito medio</th></tr></thead><tbody id="coverage"></tbody></table></div><small>Il margine implicito è la somma delle probabilità inverse delle tre quote meno 1. Non è il profitto effettivo del bookmaker o del giocatore. Nessun dato viene inviato alla schedina.</small></section><section><h2>Test storico indipendente (CSV)</h2><p>Confronta le frequenze storiche 1X2 con le probabilità implicite del mercato su gare concluse. Importa un CSV per singolo campionato da Football-Data.co.uk (colonne Date, HomeTeam, AwayTeam, FTR, AvgH, AvgD, AvgA). I risultati dello stesso giorno non entrano nelle previsioni di quel giorno.</p><input type="file" id="csv" accept=".csv,text/csv"><p id="historical" role="status"></p><small>Brier multicategoria: da 0 a 2; più basso è migliore. È un confronto di accuratezza, non un sistema per prevedere guadagni. Il test usa una baseline indipendente dal modello principale.</small></section></main><script>
+const $=id=>document.getElementById(id);
+const SOURCE='https://landing.sisal.it/volantini/Scommesse_Sport/Quote/calcio%20base%20per%20data.pdf';
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+const names={ITA1:'Serie A',ING1:'Premier League',SPA1:'LaLiga',FRA1:'Ligue 1',EUCHL:'Champions League',EUEL:'Europa League'};
+const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'});
+const timeFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+let busy=false;
+function status(msg){$('status').textContent=msg;}
+function parsePage(items){
+  const found={};for(const k of Object.keys(names))found[k]={total:0,complete:0,margin:0};
+  const anchors=items.filter(a=>a.x<32&&a.y>90&&a.y<810&&/^\d{2}\.\d{2}(?:\s|$)/.test(a.t));
+  for(const a of anchors){
+    const row=items.filter(x=>Math.abs(x.y-a.y)<2.1).sort((a,b)=>a.x-b.x);
+    const code=row.find(x=>x.x>=32&&x.x<59)?.t.split(/\s+/)[0];if(!names[code])continue;
+    found[code].total++;
+    const vals=row.filter(x=>x.x>=255&&x.x<305).flatMap(x=>x.t.match(/\d+,\d{2}/g)||[]).map(x=>Number(x.replace(',','.')));
+    if(vals.length!==3||vals.some(v=>!Number.isFinite(v)||v<=1||v>100))continue;
+    const over=vals.reduce((s,v)=>s+1/v,0);
+    if(over<1||over>1.5)continue;
+    found[code].complete++;found[code].margin+=over-1;
+  }
+  return found;
+}
+function renderAudit(rows,stamp,pages,origin){
+  const tr=[];let total=0,complete=0;
+  for(const [code,label] of Object.entries(names)){const r=rows[code];total+=r.total;complete+=r.complete;tr.push('<tr><td>'+label+'</td><td>'+r.total+'</td><td>'+r.complete+'</td><td>'+(r.complete?(100*r.margin/r.complete).toFixed(2)+'%':'—')+'</td></tr>');}
+  $('coverage').innerHTML=tr.join('');
+  $('metrics').textContent=pages+' pagine · '+total+' righe nei sei campionati · '+complete+' terne 1X2 leggibili';
+  const date=stamp?stamp[3]+'-'+stamp[2]+'-'+stamp[1]:'';
+  const now=new Date(), nowDay=fmt.format(now), nowSeconds=timeFmt.format(now).split(':').reduce((a,b)=>a*60+Number(b),0);
+  const stampSeconds=stamp?stamp[4].split(':').reduce((a,b)=>a*60+Number(b),0):NaN;
+  const fresh=date===nowDay&&nowSeconds>=stampSeconds&&nowSeconds-stampSeconds<=7200;
+  $('fresh').textContent='Origine: '+origin+' · '+(stamp?stamp[1]+'/'+stamp[2]+'/'+stamp[3]+' '+stamp[4]:'data non leggibile')+' · '+(fresh?'documento delle ultime due ore (quote comunque variabili)':'dato storico/non verificato come attuale');
+  $('fresh').className=fresh?'good':'warn';
+  status('Lettura completata. Le righe non leggibili sono escluse. Dati di confronto: non vengono trasferiti alla schedina.');
+}
+async function inspectPdf(bytes,origin){
+  if(bytes.byteLength>15000000)throw Error('PDF oltre il limite di 15 MB');
+  const signature=new TextDecoder().decode(bytes.slice(0,5));if(signature!=='%PDF-')throw Error('La risposta non è un PDF (possibile blocco del sito)');
+  const lib=await import(PDFJS);lib.GlobalWorkerOptions.workerSrc=PDFJS.replace('pdf.min.mjs','pdf.worker.min.mjs');
+  const task=lib.getDocument({data:bytes,isEvalSupported:false,disableFontFace:true});
+  const pdf=await task.promise;
+  try{
+    if(pdf.numPages>100)throw Error('Documento troppo grande');
+    const rows={};for(const k of Object.keys(names))rows[k]={total:0,complete:0,margin:0};
+    let stamp=null;
+    for(let i=1;i<=pdf.numPages;i++){
+      const p=await pdf.getPage(i),vp=p.getViewport({scale:1}),tc=await p.getTextContent();
+      const items=tc.items.filter(it=>typeof it.str==='string'&&it.str.trim()).map(it=>({x:it.transform[4]*595/vp.width,y:(vp.height-it.transform[5])*842/vp.height,t:it.str.trim()}));
+      const footer=items.filter(it=>it.y>810).sort((a,b)=>a.x-b.x).map(it=>it.t).join(' ');
+      const m=footer.match(/(\d{2})\/(\d{2})\/(\d{4})\s*-\s*ore\s*(\d{2}:\d{2}:\d{2})/i);
+      if(m){if(stamp&&m[0]!==stamp[0])throw Error('Date discordanti tra le pagine');stamp=m;}
+      const page=parsePage(items);for(const k of Object.keys(names))for(const field of ['total','complete','margin'])rows[k][field]+=page[k][field];
+      p.cleanup();
+    }
+    if(!Object.values(rows).some(r=>r.total))throw Error('Nessuna riga riconosciuta: formato PDF non supportato');
+    renderAudit(rows,stamp,pdf.numPages,origin);
+  }finally{await pdf.destroy();}
+}
+async function readSource(file){
+ if(busy)return;busy=true;$('refresh').disabled=true;$('upload').disabled=true;
+ status(file?'Leggo il PDF selezionato…':'Verifico accesso diretto alla fonte Sisal…');
+ try{
+   let bytes;
+   if(file)bytes=new Uint8Array(await file.arrayBuffer());
+   else{
+     const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),15000);
+     try{const res=await fetch(SOURCE,{cache:'no-store',credentials:'omit',signal:ctrl.signal});if(!res.ok)throw Error('HTTP '+res.status);bytes=new Uint8Array(await res.arrayBuffer());}
+     finally{clearTimeout(timer);}
+   }
+   await inspectPdf(bytes,file?'PDF locale':'Sisal · accesso diretto');
+ }catch(e){status((file?'Lettura non riuscita: ':'Accesso automatico non riuscito: ')+(e.message||e)+'. Non sostituisco dati mancanti con quote inventate.');}
+ finally{busy=false;$('refresh').disabled=false;$('upload').disabled=false;}
+}
+$('refresh').onclick=()=>readSource();$('upload').onchange=e=>{if(e.target.files[0])readSource(e.target.files[0]);};
+function csvRows(text){
+ const rows=[];let row=[],value='',q=false;
+ for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(q&&text[i+1]==='"'){value+='"';i++;}else q=!q;}else if(c===','&&!q){row.push(value);value='';}else if(c==='\n'&&!q){row.push(value.replace(/\r$/,''));rows.push(row);row=[];value='';}else value+=c;}
+ if(row.length||value){row.push(value.replace(/\r$/,''));rows.push(row);}const head=rows.shift()||[];head[0]=(head[0]||'').replace(/^\uFEFF/,'');
+ return rows.map(r=>Object.fromEntries(head.map((k,i)=>[k,r[i]||''])));
+}
+function auditHistorical(rows){
+ const data=rows.map(r=>{const d=r.Date?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);if(!d)return null;const y=Number(d[3])<100?2000+Number(d[3]):Number(d[3]);
+  const prices=[r.AvgH,r.AvgD,r.AvgA].map(Number);const result=['H','D','A'].indexOf(r.FTR);if(!r.HomeTeam||!r.AwayTeam||result<0)return null;
+  return {date:Date.UTC(y,Number(d[2])-1,Number(d[1])),home:r.HomeTeam,away:r.AwayTeam,result,prices};
+ }).filter(Boolean).sort((a,b)=>a.date-b.date);
+ let n=0,base=0,market=0,bhits=0,mhits=0;const global=[0,0,0];let seen=0;
+ // Strict chronological baseline: league frequencies through previous dates only.
+ for(let i=0;i<data.length;){
+  let j=i+1;while(j<data.length&&data[j].date===data[i].date)j++;
+  for(const r of data.slice(i,j)){
+   if(seen<40||r.prices.some(v=>!Number.isFinite(v)||v<=1))continue;
+   const p=global.map(v=>(v+1)/(seen+3));const inv=r.prices.map(v=>1/v),sum=inv.reduce((a,b)=>a+b,0),m=inv.map(v=>v/sum);
+   const loss=probs=>probs.reduce((s,v,k)=>s+(v-(k===r.result?1:0))**2,0);
+   base+=loss(p);market+=loss(m);bhits+=Number(p.indexOf(Math.max(...p))===r.result);mhits+=Number(m.indexOf(Math.max(...m))===r.result);n++;
+  }
+  for(const r of data.slice(i,j)){global[r.result]++;seen++;}i=j;
+ }
+ return {n,base:n?base/n:null,market:n?market/n:null,bhits:n?bhits/n:null,mhits:n?mhits/n:null,total:data.length};
+}
+$('csv').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{if(file.size>10000000)throw Error('CSV troppo grande');const r=auditHistorical(csvRows(await file.text()));
+ $('historical').textContent=r.n>=30?'Partite con test: '+r.n+' su '+r.total+' · Brier frequenze: '+r.base.toFixed(3)+' · Brier mercato: '+r.market.toFixed(3)+' · Esiti corretti: '+(r.bhits*100).toFixed(1)+'% / '+(r.mhits*100).toFixed(1)+'%. Non è una misura di profitto.':'Campione insufficiente: '+r.n+' test validi. Servono almeno 30 test dopo le 40 gare iniziali, con AvgH, AvgD, AvgA e risultato.';
+ }catch(err){$('historical').textContent=err.message;}
+};
+readSource();
+</script></html>
