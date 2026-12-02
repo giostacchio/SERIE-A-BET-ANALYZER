@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#07120f">
-  <meta name="description" content="Football Bet Analyzer V16.7 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
-  <title>Football Bet Analyzer V16.7</title>
+  <meta name="description" content="Football Bet Analyzer V16.8 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
+  <title>Football Bet Analyzer V16.8</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -15,7 +15,7 @@
   <noscript>Per usare Football Bet Analyzer devi attivare JavaScript.</noscript>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V16.7</small></span></a>
+      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V16.8</small></span></a>
       <div class="top-actions"><button id="installBtn" class="ghost compact">Installa</button><button id="updateBtn" class="ghost compact">Aggiorna app</button></div>
     </header>
 
@@ -48,7 +48,7 @@
         <div class="two-columns">
           <section class="panel">
             <div class="panel-title"><div><h2>Selettore V16</h2><p>Le partite vengono mostrate tutte. Qui viene evidenziata soltanto la singola che supera i controlli più rigidi.</p></div><span class="safe-badge">MAX €2</span></div>
-            <div class="check-list"><span><b>1</b> Campione squadra almeno 9 gare utili</span><span><b>2</b> Consenso modelli: scarto massimo 7,5 punti</span><span><b>3</b> Backtest almeno 30 casi e calibrazione stabile</span><span><b>4</b> Quota reale 1,20–1,90 e margine 3,5–12%</span></div>
+            <div class="check-list"><span><b>1</b> Campione storico sufficiente</span><span><b>2</b> Affidabilità dei dati almeno 70%</span><span><b>3</b> Backtest almeno 40 casi e calibrazione stabile</span><span><b>4</b> Quota reale 1,18–2,05 e margine stimato 2,5–15%</span></div>
             <button id="generateBtn" class="primary wide">Cerca la migliore singola</button>
             <div id="generatedBox" class="generated-box"></div>
           </section>
@@ -60,7 +60,7 @@
               <div><span>Quota totale</span><strong id="slipOdds">–</strong></div>
               <div><span>Ritorno potenziale</span><strong id="potentialReturn">–</strong></div>
             </div>
-            <div class="budget-progress"><div><span>Budget del mese</span><strong id="monthlyBudgetLabel">€ 0 / € 50</strong></div><i><b id="budgetBar"></b></i><small id="budgetHelp">Disponibile € 50</small></div>
+            <p id="slipRisk" class="analysis-note" aria-live="polite"></p><div class="budget-progress"><div><span>Budget del mese</span><strong id="monthlyBudgetLabel">€ 0 / € 50</strong></div><i><b id="budgetBar"></b></i><small id="budgetHelp">Disponibile € 50</small></div>
             <button id="archiveBtn" class="primary wide">Salva giocata reale</button>
           </section>
         </div>
@@ -75,7 +75,7 @@
         <div class="page-head"><div><p class="eyebrow">CONFIGURAZIONE</p><h1>Dati, quote e limiti</h1></div></div>
         <div class="settings-grid">
           <section class="panel">
-            <div class="setting-icon">↻</div><h2>Partite e risultati</h2><p>La chiave football-data.org resta nel browser e viene inviata direttamente al fornitore.</p>
+            <div class="setting-icon">↻</div><h2>Partite e risultati</h2><p>Una sola chiave football-data.org per tutti i campionati inclusi nel piano. Resta in questo browser e viene inviata soltanto al fornitore; su altri dispositivi va inserita una volta.</p>
             <label>API token football-data.org<input id="footballToken" type="password" autocomplete="off" placeholder="Incolla X-Auth-Token"></label>
             <div class="button-row"><button id="saveFootballTokenBtn" class="primary">Salva</button><button id="syncBtn" class="secondary">Salva e aggiorna</button><button id="removeFootballTokenBtn" class="text-button">Rimuovi</button></div>
             <a href="https://www.football-data.org/client/register" target="_blank" rel="noreferrer">Crea la chiave gratuita ↗</a>
@@ -102,8 +102,8 @@
       <button data-view="settings"><span>⚙</span>Impostazioni</button>
     </nav>
   </div>
-  <script src="./app.js" defer></script>
-  <script src="./v167-uefa-loader.js" defer></script>
-  <script src="./v166-stable.js" defer></script>
+  <script src="./app.js?v=168" defer></script>
+  <script src="./v167-uefa-loader.js?v=168" defer></script>
+  <script src="./v166-stable.js?v=168" defer></script>
 </body>
 </html>
