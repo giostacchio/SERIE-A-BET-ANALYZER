@@ -1,6 +1,6 @@
-const CACHE = "football-analyzer-v17-4-20261202";
+const CACHE = "football-analyzer-v17-5-20261204";
 const CORE = [
-  "./", "./index.html", "./styles.css", "./app.js?v=174", "./sisal-reference.js?v=174", "./verifica-fonti.html", "./manifest.webmanifest",
+  "./", "./index.html", "./styles.css", "./app.js?v=175", "./player-recent.js?v=175", "./sisal-reference.js?v=175", "./verifica-fonti.html", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png",
   "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.ico"
 ];
