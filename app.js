@@ -370,6 +370,28 @@
     const name=f.top.key==="1"?home:f.top.key==="2"?away:"Pareggio";
     return '<div class="quick-forecast"><div class="quick-forecast-title"><span>Esito più probabile · modello</span><strong>'+esc(name)+' · '+pct(f.top.p)+'</strong></div><div class="quick-probs">'+f.values.map(v=>'<span><small>'+v.key+'</small><b>'+pct(v.p)+'</b></span>').join("")+'</div><small>'+esc(f.close?"Esiti vicini: previsione incerta.":f.top.p<.5?"Nessun esito raggiunge il 50%.":"Gli altri esiti restano possibili.")+' Gol attesi: '+dec(analysis.lambdaHome)+' / '+dec(analysis.lambdaAway)+' · campione '+analysis.sampleHome+' / '+analysis.sampleAway+'.</small></div>';
   }
+  function playerRecentMarkup(analysis){
+    if(!window.PlayerRecent||state.isDemo)return "";
+    const m=analysis.match,columns=[m.homeTeam,m.awayTeam].map(team=>{
+      const r=window.PlayerRecent.get(state.history,m.competitionCode,team.id);
+      const note=r.covered? r.covered+"/5 gare con dati · "+r.games+" disponibili":r.attempted?"Tabellini non disponibili o incompleti":r.games?"Premi Aggiorna giocatori":"Storico ESPN non disponibile";
+      const names=r.players.map(p=>'<div class="pr-player"><span>'+esc(p.name)+'</span><small>'+p.goals+' G · '+p.assists+' A</small></div>').join("");
+      return '<div class="pr-team"><strong>'+esc(team.shortName||team.name)+'</strong><small>'+esc(note)+'</small>'+(names||(r.covered?'<small>Nessun gol/assist rilevato</small>':''))+'</div>';
+    });
+    return '<div class="player-recent"><span class="pr-title">Top 4 contributi offensivi · ultime 5 gare disponibili nella competizione</span><div class="pr-grid">'+columns.join("")+'</div><small>G = gol · A = assist. Presenza nella prossima gara non verificata.</small></div>';
+  }
+  function bindPlayerRecent(){
+    const btn=$("playerRecentRefresh"),msg=$("playerRecentStatus");if(!btn||!msg||!window.PlayerRecent)return;
+    btn.addEventListener("click",async()=>{
+      if(state.isDemo||!analyses.length){msg.textContent="Carica prima il calendario e i risultati reali.";return;}
+      btn.disabled=true;msg.textContent="Recupero dei tabellini ESPN…";
+      try{
+        const r=await window.PlayerRecent.load(analyses.map(a=>a.match),state.history,(done,total,errors)=>{msg.textContent="Tabellini: "+done+"/"+total+" · incompleti/non disponibili: "+errors;});
+        if(r)msg.textContent=r.total+" tabellini individuati · "+r.requests+" richieste · "+r.errors+" risposte incomplete o non disponibili."+(r.persisted?" Dati conservati sul dispositivo.":" Cache locale non salvata.");
+      }catch(e){msg.textContent="Aggiornamento giocatori non riuscito: "+(e.message||e);}
+      finally{btn.disabled=false;renderSummary();}
+    });
+  }
   function renderSummary(){
     renderSisalStatus();
     const prudent=recommendations.filter((item)=>item.evaluation.prudent).length;
@@ -389,7 +411,7 @@
       const badge=missingHistory?"DATI INSUFF.":noQuotes?(sisal?"RIFERIMENTO PDF":reference?"SOLO CONFRONTO":"SENZA QUOTE"):accepted?"IDONEA":estimated?"SERVE QUOTA":watch?"DEBOLE":"NON VALIDATA";
       const footer=missingHistory?"Risultati squadra: "+analysis.sampleHome+" / "+analysis.sampleAway:noQuotes?(sisal?sisalText(sisal)+" · "+sisal.stamp.date+" "+sisal.stamp.time:reference?reference.provider+" · 1 "+dec(reference.home)+" / X "+dec(reference.draw)+" / 2 "+dec(reference.away):"Nessuna quota disponibile"):accepted?pct(ev.conservativeProbability)+" prudente · @"+dec(item.odd):estimated?pct(ev.conservativeProbability)+" · quota min "+dec(minimumOdd(ev.conservativeProbability)):watch?pct(ev.conservativeProbability)+" · non idonea":"Nessuna giocata";
       const width=!missingHistory&&!noQuotes&&(accepted||estimated||watch)?Math.round(ev.conservativeProbability*100):0;
-      return '<button class="match-card '+(state.selected===analysis.match.id?"active":"")+'" data-match="'+esc(analysis.match.id)+'"><div class="match-meta"><span>'+esc(leagueName(analysis.match.competitionCode))+' · G.'+esc(analysis.match.matchday||"–")+'</span><time>'+esc(dateLabel(analysis.match.utcDate))+'</time></div><div class="teams"><span>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+'</span><b>VS</b><span>'+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</span></div>'+quickForecastMarkup(analysis)+'<div class="match-decision"><span>Filtro quote</span><strong class="'+tone+'">'+esc(decision)+'</strong><em class="decision-badge '+tone+'">'+badge+'</em></div><span class="probability-bar"><i class="'+(tone==="amber"?"amber-bar":tone==="red"?"red-bar":"")+'" style="width:'+width+'%"></i></span><div class="match-footer"><span>'+esc(footer)+'</span><span>Apri analisi ›</span></div></button>';
+      return '<button class="match-card '+(state.selected===analysis.match.id?"active":"")+'" data-match="'+esc(analysis.match.id)+'"><div class="match-meta"><span>'+esc(leagueName(analysis.match.competitionCode))+' · G.'+esc(analysis.match.matchday||"–")+'</span><time>'+esc(dateLabel(analysis.match.utcDate))+'</time></div><div class="teams"><span>'+esc(analysis.match.homeTeam.shortName||analysis.match.homeTeam.name)+'</span><b>VS</b><span>'+esc(analysis.match.awayTeam.shortName||analysis.match.awayTeam.name)+'</span></div>'+quickForecastMarkup(analysis)+playerRecentMarkup(analysis)+'<div class="match-decision"><span>Filtro quote</span><strong class="'+tone+'">'+esc(decision)+'</strong><em class="decision-badge '+tone+'">'+badge+'</em></div><span class="probability-bar"><i class="'+(tone==="amber"?"amber-bar":tone==="red"?"red-bar":"")+'" style="width:'+width+'%"></i></span><div class="match-footer"><span>'+esc(footer)+'</span><span>Apri analisi ›</span></div></button>';
     }).join("");
   }
   function renderAnalysis(){
@@ -782,5 +804,6 @@
   setMessage("Caricamento dati pubblici · nessun token obbligatorio.");
   registerServiceWorker();
   bindSisal();
+  bindPlayerRecent();
   void syncData();
 })();
