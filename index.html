@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#07120f">
-  <meta name="description" content="Football Bet Analyzer V17.4 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
-  <title>Football Bet Analyzer V17.4</title>
+  <meta name="description" content="Football Bet Analyzer V17.5 per uso personale: tutte le partite del prossimo turno, Coppe UEFA con loader robusto, cambio campionati corretto, storico squadre e quote automatiche.">
+  <title>Football Bet Analyzer V17.5</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./styles.css">
-<style>.quick-forecast{margin:12px 0;padding:10px 12px;border:1px solid #28483d;border-radius:10px;background:#10221b;text-align:left}.quick-forecast-title{display:flex;flex-direction:column;gap:4px}.quick-forecast-title span,.quick-forecast small{font-size:11px;color:#a9c5b7}.quick-forecast-title strong{font-size:16px;color:#e3f3eb}.quick-probs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:9px 0}.quick-probs>span{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:6px;background:#0a1813}.quick-probs b{font-size:13px;font-variant-numeric:tabular-nums}.quick-forecast>small{display:block;line-height:1.5}.sisal-pdf-link{display:inline-block;margin:8px 0;color:#a9e3bc;text-decoration:underline}</style></head>
+<style>.quick-forecast{margin:12px 0;padding:10px 12px;border:1px solid #28483d;border-radius:10px;background:#10221b;text-align:left}.quick-forecast-title{display:flex;flex-direction:column;gap:4px}.quick-forecast-title span,.quick-forecast small{font-size:11px;color:#a9c5b7}.quick-forecast-title strong{font-size:16px;color:#e3f3eb}.quick-probs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:9px 0}.quick-probs>span{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:6px;background:#0a1813}.quick-probs b{font-size:13px;font-variant-numeric:tabular-nums}.quick-forecast>small{display:block;line-height:1.5}.sisal-pdf-link{display:inline-block;margin:8px 0;color:#a9e3bc;text-decoration:underline}</style><style>.player-recent{margin:10px 0;padding:9px;border:1px solid #28483d;border-radius:10px;text-align:left;background:#0e2018}.pr-title{display:block;color:#b9daca;font-size:11px;font-weight:700;margin-bottom:8px}.pr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.pr-team{min-width:0;padding:7px;background:#0a1813;border-radius:7px}.pr-team>strong{display:block;font-size:12px;margin-bottom:5px}.pr-team>small,.player-recent>small{display:block;font-size:10px;color:#a6c1b2;line-height:1.4}.pr-player{display:flex;flex-direction:column;gap:2px;border-top:1px solid #244036;padding:5px 0;overflow-wrap:anywhere;font-size:12px}.pr-player small{color:#aac9b7;font-size:10px}.player-recent>small{margin-top:7px}</style></head>
 <body>
   <noscript>Per usare Football Bet Analyzer devi attivare JavaScript.</noscript>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V17.4</small></span></a>
+      <a class="brand" href="./"><span class="brand-mark">FB</span><span><strong>Football</strong><small>Bet Analyzer V17.5</small></span></a>
       <div class="top-actions"><button id="installBtn" class="ghost compact">Installa</button><button id="updateBtn" class="ghost compact">Aggiorna app</button></div>
     </header>
 
@@ -38,8 +38,8 @@
     <main>
       <section id="view-analysis" class="view active">
         <div class="page-head"><div><p class="eyebrow">CALENDARIO · ORA ITALIANA</p><h1>Partite da analizzare</h1></div><div class="count-badge"><strong id="matchCount">0</strong><span>partite</span></div></div>
-        <div class="panel" style="margin-bottom:12px"><label for="dateFilter">Periodo del calendario<select id="dateFilter"><option value="today">Oggi</option><option value="tomorrow">Domani</option><option value="7" selected>Prossimi 7 giorni (oggi incluso)</option><option value="all">Prossimi 14 giorni</option></select></label><button id="refreshPublic" type="button" class="secondary">↻ Aggiorna calendario e risultati</button><div style="margin-top:12px"><strong>Quote Sisal · riferimento PDF</strong><p id="sisalStatus" class="analysis-note" aria-live="polite"></p><button id="sisalRefresh" type="button" class="secondary">Aggiorna fonte Sisal</button><p><a class="sisal-pdf-link" href="https://www.sisal.it/scommesse-matchpoint/foglio-quote" target="_blank" rel="noopener noreferrer">Apri il foglio quote ufficiale Sisal → Calcio Base per Data (PDF)</a></p><label style="display:block;margin:10px 0">Importa PDF locale (solo se accesso automatico non disponibile)<input id="sisalInput" type="file" accept=".pdf,application/pdf"></label><p id="sisalMessage" class="analysis-note" role="status"></p><a class="secondary" href="./verifica-fonti.html?v=174">Verifica fonte e test storico</a></div><p id="referenceQuoteStatus" class="analysis-note" aria-live="polite"></p><p id="todayCount" class="analysis-note" aria-live="polite"></p></div><div id="summaryCards" class="summary-grid"></div>
-        <p class="analysis-note">Le percentuali 1X2 sulle schede sono stime del modello statistico, non certezze o indicazioni di profitto. Le quote PDF restano separate dal filtro e possono variare.</p><div id="matchGrid" class="match-grid"></div>
+        <div class="panel" style="margin-bottom:12px"><label for="dateFilter">Periodo del calendario<select id="dateFilter"><option value="today">Oggi</option><option value="tomorrow">Domani</option><option value="7" selected>Prossimi 7 giorni (oggi incluso)</option><option value="all">Prossimi 14 giorni</option></select></label><button id="refreshPublic" type="button" class="secondary">↻ Aggiorna calendario e risultati</button><div style="margin-top:12px"><strong>Quote Sisal · riferimento PDF</strong><p id="sisalStatus" class="analysis-note" aria-live="polite"></p><button id="sisalRefresh" type="button" class="secondary">Aggiorna fonte Sisal</button><p><a class="sisal-pdf-link" href="https://www.sisal.it/scommesse-matchpoint/foglio-quote" target="_blank" rel="noopener noreferrer">Apri il foglio quote ufficiale Sisal → Calcio Base per Data (PDF)</a></p><label style="display:block;margin:10px 0">Importa PDF locale (solo se accesso automatico non disponibile)<input id="sisalInput" type="file" accept=".pdf,application/pdf"></label><p id="sisalMessage" class="analysis-note" role="status"></p><a class="secondary" href="./verifica-fonti.html?v=175">Verifica fonte e test storico</a></div><p id="referenceQuoteStatus" class="analysis-note" aria-live="polite"></p><p id="todayCount" class="analysis-note" aria-live="polite"></p></div><div id="summaryCards" class="summary-grid"></div>
+        <p class="analysis-note">Le percentuali 1X2 sulle schede sono stime del modello statistico, non certezze o indicazioni di profitto. Le quote PDF restano separate dal filtro e possono variare.</p><section class="panel" style="margin:12px 0"><h2>Giocatori · forma offensiva recente</h2><p>Confronto individuale per tutte le partite visualizzate, su un massimo di cinque gare concluse della stessa competizione. Dati ESPN, senza token. Gol + assist; non è una valutazione complessiva del giocatore né una conferma della formazione.</p><button id="playerRecentRefresh" type="button" class="secondary">Aggiorna giocatori di tutte le partite</button><p id="playerRecentStatus" class="analysis-note" role="status" aria-live="polite">Caricamento su richiesta unica. Scegli Oggi per limitare il numero di richieste.</p></section><div id="matchGrid" class="match-grid"></div>
         <section id="analysisPanel" class="panel analysis-panel"></section><section class="panel" style="margin-top:16px"><h2>Verifica dei modelli statistici</h2><p>Modello originale e modello sperimentale con peso maggiore alle gare recenti e correzione casa/trasferta.</p><div id="modelAudit"></div></section>
       </section>
 
@@ -95,7 +95,8 @@
       <button data-view="settings"><span>⚙</span>Impostazioni</button>
     </nav>
   </div>
-  <script src="./sisal-reference.js?v=174" defer></script>
-  <script src="./app.js?v=174" defer></script>
+  <script src="./sisal-reference.js?v=175" defer></script>
+  <script src="./player-recent.js?v=175" defer></script>
+  <script src="./app.js?v=175" defer></script>
   </body>
 </html>
